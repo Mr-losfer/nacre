@@ -27,6 +27,19 @@
     ctrlArmed: false,
     bound: false,
     tick: null,
+    snippets: [],
+    snippetFilter: '',
+    ai: null,
+    aiMsgs: [],
+    aiBusy: false,
+    aiOpen: false,
+    aiDraft: '',
+    aiTools: new Map(),
+    aiWaits: new Map(),
+    update: null,
+    updateDismissed: false,
+    cm: null,
+    extrasBound: false,
   };
 
   /* ---------------- utils ---------------- */
@@ -290,6 +303,9 @@
     renderRail();
     renderHome();
     bindApp();
+    loadSnippets().catch(() => {});
+    loadAI().catch(() => {});
+    loadUpdate().catch(() => {});
     startTick();
   }
 
@@ -510,6 +526,24 @@
     return getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
   }
 
+  // GPU rendering is a big win on phones and 4K screens. It can misbehave on
+  // odd drivers, so any failure silently falls back to the DOM renderer.
+  function attachRenderer(term) {
+    if (!window.WebglAddon || !window.WebglAddon.WebglAddon) return;
+    if ((state.settings && state.settings.renderer) === 'dom') return;
+    try {
+      const addon = new window.WebglAddon.WebglAddon();
+      addon.onContextLoss(() => {
+        try { addon.dispose(); } catch { /* ignore */ }
+        state.webgl = null;
+      });
+      term.loadAddon(addon);
+      state.webgl = addon;
+    } catch (e) {
+      state.webgl = null;
+    }
+  }
+
   function ensureTerm() {
     if (state.term) return;
     const s = state.settings || {};
@@ -530,6 +564,7 @@
     const fit = new window.FitAddon.FitAddon();
     term.loadAddon(fit);
     term.open($('#terminal'));
+    attachRenderer(term);
 
     term.onData((d) => {
       if (state.ctrlArmed) {
@@ -567,14 +602,31 @@
     term.element.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       const hasSel = term.hasSelection();
-      showMenu(e.clientX, e.clientY, [
+      const items = [
         { label: '复制', icon: 'i-copy', onClick: () => copySelection() },
         { label: '粘贴', icon: 'i-upload', onClick: pasteToTerm },
+      ];
+      if (hasSel) {
+        items.push({ label: 'AI 解释选中内容', icon: 'i-spark', onClick: () => explainSelection() });
+      }
+      items.push(
         { sep: true },
         { label: '全选并复制', icon: 'i-terminal', onClick: () => copyAll() },
         { label: '清屏', icon: 'i-refresh', onClick: () => { term.clear(); sendInput('\f'); } },
-      ]);
+      );
+      showMenu(e.clientX, e.clientY, items);
     });
+  }
+
+  function explainSelection() {
+    const sel = state.term ? state.term.getSelection() : '';
+    if (!sel.trim()) {
+      toast('先在终端里选中一段内容', true);
+      return;
+    }
+    const text = sel.length > 4000 ? `${sel.slice(0, 4000)}\n…（已截断）` : sel;
+    openAIDrawer();
+    submitAI(`解释下面这段终端内容：它在做什么，有没有异常或风险？如果报错，给出原因和修复命令。\n\n\`\`\`\n${text}\n\`\`\``);
   }
 
   function ctrlify(d) {
@@ -924,6 +976,59 @@
     }
   }
 
+  const CM_MODES = [
+    [/\.jsonc?$/i, { name: 'javascript', json: true }],
+    [/\.(m?js|cjs|jsx|ts|tsx)$/i, 'javascript'],
+    [/\.css$/i, 'css'],
+    [/\.(html?|vue|svelte|ejs|hbs)$/i, 'htmlmixed'],
+    [/\.(xml|svg|plist)$/i, 'xml'],
+    [/\.php\d?$/i, 'php'],
+    [/\.sql$/i, 'sql'],
+    [/\.(md|markdown|mdx)$/i, 'markdown'],
+    [/\.(sh|bash|zsh|fish|ksh)$/i, 'shell'],
+    [/\.ya?ml$/i, 'yaml'],
+    [/\.py$/i, 'python'],
+    [/\.go$/i, 'go'],
+    [/\.(c|h|cc|hh|cpp|hpp|java|cs|rs|kt|kts|swift|scala)$/i, 'clike'],
+    [/\.(ini|conf|cfg|env|properties|toml)$/i, 'properties'],
+    [/\.(diff|patch)$/i, 'diff'],
+  ];
+
+  function cmModeFor(path) {
+    const p = String(path || '');
+    for (const [re, mode] of CM_MODES) {
+      if (re.test(p)) return mode;
+    }
+    // Shell scripts often have no extension.
+    if (/(^|\/)\.?(bashrc|zshrc|profile|bash_profile|bash_aliases)$/.test(p)) return 'shell';
+    return 'text/plain';
+  }
+
+  function ensureCM() {
+    if (state.cm) return state.cm;
+    if (!window.CodeMirror) return null;
+    const host = $('#editorArea');
+    if (!host) return null;
+    state.cm = window.CodeMirror.fromTextArea(host, {
+      mode: 'text/plain',
+      theme: 'nacre',
+      lineNumbers: true,
+      lineWrapping: false,
+      indentUnit: 2,
+      tabSize: 2,
+      viewportMargin: 24,
+      matchBrackets: true,
+      styleActiveLine: true,
+      extraKeys: {
+        'Ctrl-S': () => saveEditor(),
+        'Cmd-S': () => saveEditor(),
+        'Ctrl-F': 'findPersistent',
+        'Cmd-F': 'findPersistent',
+      },
+    });
+    return state.cm;
+  }
+
   async function openEditor(node) {
     if (node.dir) return;
     try {
@@ -931,9 +1036,21 @@
       state.editor.path = node.path;
       $('#editorTitle').textContent = node.name;
       $('#editorMeta').textContent = `${fmtBytes(data.size)}${data.truncated ? ' · 已截断' : ''}`;
-      $('#editorArea').value = data.content;
       $('#editorNote').hidden = !data.truncated;
       openModal('editorModal');
+      const cm = ensureCM();
+      if (cm) {
+        cm.setOption('mode', cmModeFor(node.path));
+        cm.setValue(data.content);
+        cm.clearHistory();
+        cm.setCursor({ line: 0, ch: 0 });
+        setTimeout(() => {
+          cm.refresh();
+          cm.focus();
+        }, 50);
+      } else {
+        $('#editorArea').value = data.content;
+      }
     } catch (e) {
       toast(e.message, true);
     }
@@ -944,9 +1061,10 @@
     const btn = $('#editorSave');
     btn.disabled = true;
     try {
+      const content = state.cm ? state.cm.getValue() : $('#editorArea').value;
       await api('/api/files/write', {
         method: 'POST',
-        body: { session: state.current.id, path: state.editor.path, content: $('#editorArea').value },
+        body: { session: state.current.id, path: state.editor.path, content },
       });
       closeModal('editorModal');
       toast('已保存');
@@ -1189,6 +1307,7 @@
     $('#dimRange').value = Math.round((s.backgroundDim ?? 0.6) * 100);
     $('#dimVal').textContent = `${Math.round((s.backgroundDim ?? 0.6) * 100)}%`;
     $('#fontVal').textContent = s.fontSize || 13;
+    $('#rendererSel').value = s.renderer || 'auto';
     $('#cursorSel').value = s.cursorStyle || 'bar';
     $('#keepaliveSel').value = String(s.keepaliveSec || 30);
     $('#scrollbackSel').value = String(s.scrollback || 5000);
@@ -1209,6 +1328,9 @@
     const st = state.boot || {};
     $('#aboutVersion').textContent = st.version || '—';
     $('#aboutMode').textContent = st.mode || '—';
+    if (state.ai) fillAIConfig(state.ai);
+    renderUpdate();
+    $('#aiSaveHint').textContent = '';
     openModal('settingsDrawer');
   }
 
@@ -1246,6 +1368,7 @@
   function bindApp() {
     if (state.bound) return;
     state.bound = true;
+    bindExtras();
 
     // auth
     $('#authForm').addEventListener('submit', submitAuth);
@@ -1433,6 +1556,10 @@
       patchSettings({ fontSize: next });
     }));
     $('#cursorSel').addEventListener('change', (e) => patchSettings({ cursorStyle: e.target.value }));
+    $('#rendererSel').addEventListener('change', (e) => {
+      patchSettings({ renderer: e.target.value }, true);
+      toast('渲染方式会在下次打开会话时生效');
+    });
     $('#keepaliveSel').addEventListener('change', (e) => patchSettings({ keepaliveSec: Number(e.target.value) }, true));
     $('#scrollbackSel').addEventListener('change', (e) => patchSettings({ scrollback: Number(e.target.value) }));
     $('#ttlSel').addEventListener('change', (e) => {
@@ -1546,12 +1673,14 @@
 
     // rail mobile
     const openRail = () => { $('#rail').classList.add('open'); };
-    $('#menuBtn') && $('#menuBtn').addEventListener('click', openRail);
+    $$('[data-rail-toggle]').forEach((b) => b.addEventListener('click', openRail));
     $('#railClose').addEventListener('click', () => $('#rail').classList.remove('open'));
     $('#stage').addEventListener('click', (e) => {
-      if (window.innerWidth <= 820 && $('#rail').classList.contains('open')) {
-        if (!e.target.closest('#rail')) $('#rail').classList.remove('open');
-      }
+      if (window.innerWidth > 820 || !$('#rail').classList.contains('open')) return;
+      // The toggle lives inside #stage, so without this the same click that
+      // opened the rail would immediately close it again.
+      if (e.target.closest('#rail') || e.target.closest('[data-rail-toggle]')) return;
+      $('#rail').classList.remove('open');
     });
 
     // global
@@ -1592,6 +1721,842 @@
   }
 
   /* ---------------- boot ---------------- */
+
+  /* ---------------- command library ---------------- */
+
+  async function loadSnippets() {
+    const d = await api('/api/snippets');
+    state.snippets = d.snippets || [];
+    renderSnippets();
+  }
+
+  function renderSnippets() {
+    const q = ($('#cmdSearch')?.value || '').trim().toLowerCase();
+    const list = state.snippets.filter((s) => {
+      if (!q) return true;
+      return `${s.name} ${s.command} ${s.group || ''}`.toLowerCase().includes(q);
+    });
+    const groups = new Map();
+    for (const s of list) {
+      const g = s.group || '我的';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(s);
+    }
+    let html = '';
+    for (const [g, items] of groups) {
+      html += `<div class="cmd-group">${esc(g)}</div>`;
+      html += items.map((s) => `
+        <div class="cmd-item" data-snippet="${esc(s.id)}" role="button" tabindex="0" title="${esc(s.note || s.command)}">
+          <div class="cmd-main">
+            <span class="cmd-name">${esc(s.name)}</span>
+            <code class="cmd-code">${esc(s.command)}</code>
+          </div>
+          <div class="rc-more" data-snippet-menu="${esc(s.id)}"><svg><use href="#i-more"/></svg></div>
+        </div>`).join('');
+    }
+    $('#cmdList').innerHTML = html;
+    $('#cmdEmpty').hidden = list.length > 0;
+  }
+
+  function insertCommand(cmd) {
+    if (!state.current) {
+      toast('先打开一个会话', true);
+      return;
+    }
+    sendInput(cmd);
+    if (state.term) state.term.focus();
+    if (window.innerWidth <= 820) $('#panel').classList.remove('open');
+  }
+
+  function openSnippetEditor(sp) {
+    $('#snippetTitle').textContent = sp ? '编辑命令' : '新增命令';
+    $('#snId').value = sp ? sp.id : '';
+    $('#snName').value = sp ? sp.name : '';
+    $('#snCommand').value = sp ? sp.command : '';
+    $('#snGroup').value = sp && sp.group ? sp.group : '';
+    openModal('snippetModal');
+  }
+
+  async function submitSnippet(e) {
+    e.preventDefault();
+    const id = $('#snId').value;
+    const body = {
+      name: $('#snName').value.trim(),
+      command: $('#snCommand').value.trim(),
+      group: $('#snGroup').value.trim() || '我的',
+    };
+    if (!body.name || !body.command) {
+      toast('名称和命令都不能为空', true);
+      return;
+    }
+    try {
+      if (id) await api(`/api/snippets/${encodeURIComponent(id)}`, { method: 'PUT', body });
+      else await api('/api/snippets', { method: 'POST', body });
+      closeModal('snippetModal');
+      await loadSnippets();
+      toast('已保存');
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  async function removeSnippet(id) {
+    const sp = state.snippets.find((x) => x.id === id);
+    if (!sp) return;
+    const ok = await confirmDialog('删除命令', `删除「${sp.name}」？`, '删除');
+    if (!ok) return;
+    try {
+      await api(`/api/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await loadSnippets();
+      toast('已删除');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  /* ---------------- update ---------------- */
+
+  async function loadUpdate() {
+    state.update = await api('/api/update');
+    renderUpdate();
+  }
+
+  function renderUpdate() {
+    const u = state.update;
+    if (!u) return;
+    const show = u.available && !state.updateDismissed;
+    const bar = $('#updateBar');
+    if (bar) {
+      bar.hidden = !show;
+      if (show) {
+        $('#ubTitle').textContent = `有新版本 ${u.latest}`;
+        $('#ubNote').textContent = u.mode === 'fnos'
+          ? '请到应用中心升级'
+          : `当前 ${u.version}，更新会重启服务`;
+      }
+    }
+    if ($('#updCurrent')) $('#updCurrent').textContent = u.version || '—';
+    if ($('#updLatest')) $('#updLatest').textContent = u.latest || '—';
+    if ($('#updAuto')) $('#updAuto').checked = !!u.autoCheck;
+    if ($('#updApplyBtn')) $('#updApplyBtn').hidden = !u.available || !u.canApply;
+    if ($('#updHint')) {
+      $('#updHint').textContent = u.checkedAt
+        ? `上次检查：${timeAgo(new Date(u.checkedAt * 1000).toISOString())}`
+        : '还没有检查过';
+    }
+  }
+
+  async function applyUpdate() {
+    const u = state.update;
+    if (!u || !u.available) return;
+    const ok = await confirmDialog(
+      '更新到 ' + u.latest,
+      '会下载新版本并重启服务，当前所有 SSH 会话将断开。确定继续？',
+      '更新'
+    );
+    if (!ok) return;
+    toast('正在下载新版本…', false, 0);
+    try {
+      await api('/api/update/apply', { method: 'POST', body: {} });
+      toast('更新已就绪，服务重启中…', false, 0);
+      const started = Date.now();
+      const probe = setInterval(async () => {
+        try {
+          const st = await api('/api/state');
+          if (st && st.version) {
+            clearInterval(probe);
+            if (st.version === u.latest) {
+              toast(`已更新到 ${st.version}`, false, 2000);
+              setTimeout(() => location.reload(), 800);
+            } else {
+              toast('服务已重启，但版本未变化，请手动重启容器', true, 4000);
+            }
+          }
+        } catch {
+          if (Date.now() - started > 60000) {
+            clearInterval(probe);
+            toast('等待服务重启超时，请手动刷新', true, 4000);
+          }
+        }
+      }, 1500);
+    } catch (e) {
+      toast(e.message, true, 4000);
+    }
+  }
+
+  async function skipVersion() {
+    const u = state.update;
+    if (!u || !u.latest) return;
+    try {
+      state.update = await api('/api/update/skip', { method: 'POST', body: { version: u.latest } });
+      state.updateDismissed = true;
+      renderUpdate();
+      toast('已跳过这个版本');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function checkUpdate(manual) {
+    if (manual) toast('正在检查…', false, 0);
+    try {
+      state.update = await api('/api/update/check', { method: 'POST', body: {} });
+      renderUpdate();
+      if (manual) {
+        toast(state.update.available ? `发现新版本 ${state.update.latest}` : '已是最新版本');
+      }
+    } catch (e) {
+      if (manual) toast(e.message, true, 4000);
+    }
+  }
+
+  /* ---------------- transfer ---------------- */
+
+  function exportData() {
+    toast('正在打包…', false, 0);
+    const a = document.createElement('a');
+    a.href = '/api/export';
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => toast('导出已开始'), 900);
+  }
+
+  async function importData(file) {
+    if (!file) return;
+    const ok = await confirmDialog(
+      '导入备份',
+      '会覆盖当前的服务器、设置与密码，并重启服务。确定继续？',
+      '导入'
+    );
+    if (!ok) return;
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    try {
+      toast('正在导入…', false, 0);
+      const r = await api('/api/import', { method: 'POST', body: fd });
+      toast(r.message || '导入完成', false, 3000);
+      setTimeout(() => location.reload(), 3500);
+    } catch (e) {
+      toast(e.message, true, 4000);
+    }
+  }
+
+  async function resetSnippets() {
+    const ok = await confirmDialog('恢复预设', '会丢弃你自定义的命令，并恢复内置预设。确定？', '恢复');
+    if (!ok) return;
+    try {
+      const d = await api('/api/snippets/reset', { method: 'POST', body: {} });
+      state.snippets = d.snippets || [];
+      renderSnippets();
+      toast('已恢复预设');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  /* ---------------- AI ---------------- */
+
+  const AI_TOOLS = [
+    {
+      type: 'function',
+      function: {
+        name: 'run_command',
+        description: '在远程主机的 shell 中执行一条命令，返回 stdout/stderr 与退出码。用于查看状态、读取日志、排查问题。',
+        parameters: {
+          type: 'object',
+          properties: {
+            command: { type: 'string', description: '要执行的完整 shell 命令' },
+            timeout: { type: 'integer', description: '超时秒数，默认 30，最大 120' },
+          },
+          required: ['command'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'read_file',
+        description: '读取远程主机上的文本文件内容。',
+        parameters: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: '绝对路径' },
+          },
+          required: ['path'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'list_dir',
+        description: '列出远程主机上某个目录的文件。',
+        parameters: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: '绝对路径，默认当前目录' },
+          },
+        },
+      },
+    },
+  ];
+
+  const SAFE_WORDS = new Set([
+    'ls', 'll', 'cat', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'find', 'df', 'du',
+    'free', 'uptime', 'uname', 'whoami', 'id', 'pwd', 'ps', 'ss', 'netstat', 'ip', 'date',
+    'hostname', 'nproc', 'lscpu', 'lsblk', 'mount', 'env', 'echo', 'which', 'stat', 'file',
+    'md5sum', 'sha256sum', 'sort', 'uniq', 'cut', 'awk', 'tr', 'tree', 'lsof', 'dmesg',
+    'timedatectl', 'vmstat', 'iostat', 'mpstat', 'sar', 'journalctl', 'systemctl', 'docker',
+    'podman', 'df', 'lsns', 'getent', 'printenv', 'dirname', 'basename', 'realpath',
+  ]);
+  const DANGER_TEST = /\brm\s+-[a-z]*[rf]|\bmkfs[.\w]*|\bdd\s+if=|\bshutdown\b|\breboot\b|\bpoweroff\b|\bhalt\b|systemctl\s+(?:stop|disable|mask)|\bdocker\s+(?:rm|rmi|prune)|\bkill\s+-9\b|\bchmod\s+777\s+\/|\bchown\s+-R\b|\bwipefs\b|\bfdisk\b|\bparted\b|\buserdel\b|\bpasswd\b|\bsed\s+-i|\btee\b|\btruncate\b|\bapt\b|\byum\b|\bdnf\b|\bpacman\b/i;
+  const DANGER_MARK = /\brm\s+-[a-z]*[rf]|\bmkfs[.\w]*|\bdd\s+if=|\bshutdown\b|\breboot\b|\bpoweroff\b|\bhalt\b|systemctl\s+(?:stop|disable|mask)|\bdocker\s+(?:rm|rmi|prune)|\bkill\s+-9\b|\bchmod\s+777\s+\/|\bchown\s+-R\b|\bwipefs\b|\bfdisk\b|\bparted\b|\buserdel\b|\bpasswd\b|\bsed\s+-i|\btee\b|\btruncate\b|\bapt\b|\byum\b|\bdnf\b|\bpacman\b/gi;
+
+  function isReadOnly(cmd) {
+    const s = String(cmd || '').trim();
+    if (!s) return true;
+    if (DANGER_TEST.test(s)) return false;
+    const parts = s.split(/[|;]|&&|\|\|/).map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) return false;
+    return parts.every((p) => {
+      const words = p.split(/\s+/);
+      let i = 0;
+      if (words[0] === 'sudo') i = 1;
+      const w = (words[i] || '').replace(/^.*\//, '');
+      return SAFE_WORDS.has(w);
+    });
+  }
+
+  function markDanger(cmd) {
+    return esc(cmd).replace(DANGER_MARK, '<span class="cmd-danger">$&</span>');
+  }
+
+  function aiPermission() {
+    return state.ai && state.ai.permission === 'full' ? 'full' : 'readonly';
+  }
+
+  function fillAIConfig(cfg) {
+    if (!$('#aiEnabled')) return;
+    $('#aiEnabled').checked = !!cfg.enabled;
+    $('#aiBaseUrl').value = cfg.baseUrl || '';
+    $('#aiModel').value = cfg.model || '';
+    $('#aiTemp').value = cfg.temperature ?? 0.2;
+    $('#aiPerm').value = cfg.permission || 'readonly';
+    $('#aiKey').value = '';
+    $('#aiKey').placeholder = cfg.hasKey ? '已保存，留空则不修改' : 'sk-…';
+    const badge = $('#aiPermBadge');
+    if (badge) {
+      const full = aiPermission() === 'full';
+      badge.textContent = full ? '完全权限' : '只读';
+      badge.classList.toggle('full', full);
+    }
+  }
+
+  async function loadAI() {
+    state.ai = await api('/api/ai/config');
+    fillAIConfig(state.ai);
+  }
+
+  async function saveAIConfig(quiet) {
+    const body = {
+      enabled: $('#aiEnabled').checked,
+      baseUrl: $('#aiBaseUrl').value.trim(),
+      model: $('#aiModel').value.trim(),
+      temperature: Number($('#aiTemp').value) || 0.2,
+      permission: $('#aiPerm').value,
+      key: $('#aiKey').value.trim(),
+    };
+    if (!/^https?:\/\//.test(body.baseUrl)) throw new Error('接口地址需要以 http:// 或 https:// 开头');
+    state.ai = await api('/api/ai/config', { method: 'PUT', body });
+    fillAIConfig(state.ai);
+    if (!quiet) $('#aiSaveHint').textContent = '已保存 · ' + new Date().toLocaleTimeString('zh-CN');
+    return state.ai;
+  }
+
+  function renderMD(text) {
+    const parts = String(text || '').split('```');
+    return parts.map((p, i) => {
+      if (i % 2 === 1) {
+        const body = p.replace(/^[a-zA-Z0-9+#-]*\n/, '');
+        return `<pre><code>${esc(body)}</code></pre>`;
+      }
+      return esc(p).replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    }).join('');
+  }
+
+  function toolResultFor(id) {
+    const m = state.aiMsgs.find((x) => x.role === 'tool' && x.tool_call_id === id);
+    return m ? m.content : '';
+  }
+
+  function toolCardHTML(call) {
+    const rec = state.aiTools.get(call.id) || {};
+    const name = rec.name || call.function?.name || '';
+    const cmd = rec.cmd || '';
+    const status = rec.status || 'pending';
+    let label = '准备执行';
+    if (status === 'running') label = '执行中…';
+    else if (status === 'done') label = '已完成';
+    else if (status === 'error') label = '执行失败';
+    else if (status === 'denied') label = '已取消';
+    else if (status === 'pending') label = '需要确认';
+
+    const out = toolResultFor(call.id);
+    let foot = '';
+    if (status === 'pending') {
+      foot = `<div class="ai-tool-foot">
+        <span class="hint">只读模式下，改动类命令需要你确认</span>
+        <button class="btn ghost sm" data-tool-no="${esc(call.id)}" type="button">取消</button>
+        <button class="btn sm primary" data-tool-ok="${esc(call.id)}" type="button">执行</button>
+      </div>`;
+    } else if (status === 'done' || status === 'error') {
+      foot = `<div class="ai-tool-foot">
+        <span class="hint"></span>
+        <button class="text-btn" data-tool-copy="${esc(call.id)}" type="button">复制命令</button>
+      </div>`;
+    }
+
+    return `<div class="ai-tool">
+      <div class="ai-tool-head">
+        <svg class="ic" style="width:13px;height:13px"><use href="#i-terminal"/></svg>
+        <span>${esc(name)}</span>
+        <span class="mono">${esc(label)}</span>
+      </div>
+      <div class="ai-tool-cmd">${name === 'run_command' ? markDanger(cmd) : esc(cmd)}</div>
+      ${out ? `<div class="ai-tool-out">${esc(out)}</div>` : ''}
+      ${foot}
+    </div>`;
+  }
+
+  function renderAIMsgs() {
+    const box = $('#aiMsgs');
+    if (!box) return;
+    let html = '';
+    for (const m of state.aiMsgs) {
+      if (m.role === 'user') {
+        html += `<div class="ai-msg user">${esc(m.content)}</div>`;
+      } else if (m.role === 'assistant') {
+        if (m.error) html += `<div class="ai-msg assistant error">${esc(m.content)}</div>`;
+        else if (m.content) html += `<div class="ai-msg assistant">${renderMD(m.content)}</div>`;
+        if (Array.isArray(m.tool_calls)) {
+          for (const c of m.tool_calls) html += toolCardHTML(c);
+        }
+      }
+    }
+    if (state.aiDraft) {
+      html += `<div class="ai-msg assistant ai-caret">${renderMD(state.aiDraft)}</div>`;
+    }
+    box.innerHTML = html;
+    const empty = $('#aiEmpty');
+    if (empty) empty.hidden = state.aiMsgs.length > 0 || !!state.aiDraft;
+    const body = $('#aiBody');
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+
+  function aiSystemPrompt() {
+    const c = state.current || {};
+    const t = c.target || c;
+    return [
+      '你是 Nacre 内置的服务器助手，通过 SSH 登录在一台 Linux 主机上。',
+      `当前会话：${t.user || c.user || 'user'}@${t.host || c.host || 'host'}。`,
+      '回答用简体中文，直接、简洁，不要客套。',
+      '需要了解服务器状态时优先调用工具，而不是让用户自己跑命令。',
+      '执行有破坏性的命令前，先用一句话说明后果。',
+      '命令输出可能被截断，需要更多内容时用 head/tail 分段读取。',
+    ].join('\n');
+  }
+
+  async function aiStream(body, onDelta) {
+    const res = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Nacre': '1' },
+      body: JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      let msg = `请求失败 (${res.status})`;
+      try {
+        const d = ct.includes('json') ? await res.json() : null;
+        if (d && d.error) msg = d.error;
+      } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    if (!res.body) throw new Error('当前浏览器不支持流式响应');
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx).replace(/\r$/, '');
+        buf = buf.slice(idx + 1);
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          onDelta(JSON.parse(data));
+        } catch { /* partial frame */ }
+      }
+    }
+  }
+
+  function mergeToolDelta(calls, deltas) {
+    for (const d of deltas) {
+      const i = d.index ?? 0;
+      if (!calls[i]) {
+        calls[i] = { id: '', type: 'function', function: { name: '', arguments: '' } };
+      }
+      const c = calls[i];
+      if (d.id) c.id = d.id;
+      if (d.function?.name) c.function.name += d.function.name;
+      if (d.function?.arguments) c.function.arguments += d.function.arguments;
+    }
+  }
+
+  function waitTool(id) {
+    return new Promise((resolve) => state.aiWaits.set(id, resolve));
+  }
+
+  function resolveTool(id, ok) {
+    const fn = state.aiWaits.get(id);
+    if (!fn) return;
+    state.aiWaits.delete(id);
+    fn(ok);
+  }
+
+  async function execToolCall(call) {
+    const name = call.function?.name || '';
+    let args = {};
+    try {
+      args = JSON.parse(call.function?.arguments || '{}');
+    } catch {
+      return '工具参数不是合法 JSON，请重试。';
+    }
+    const rec = state.aiTools.get(call.id) || {};
+    rec.name = name;
+    rec.cmd = args.command || args.path || '';
+    state.aiTools.set(call.id, rec);
+
+    if (name === 'run_command') {
+      const cmd = String(args.command || '').trim();
+      rec.cmd = cmd;
+      if (!cmd) return '命令为空。';
+      const danger = DANGER_TEST.test(cmd);
+      rec.danger = danger;
+      if (aiPermission() === 'readonly' && (danger || !isReadOnly(cmd))) {
+        rec.status = 'pending';
+        renderAIMsgs();
+        const ok = await waitTool(call.id);
+        if (!ok) {
+          rec.status = 'denied';
+          renderAIMsgs();
+          return '用户取消了这条命令，没有执行。';
+        }
+      }
+      rec.status = 'running';
+      renderAIMsgs();
+      try {
+        const r = await api('/api/exec', {
+          method: 'POST',
+          body: { session: state.current.id, command: cmd, timeout: Number(args.timeout) || 30 },
+        });
+        rec.status = 'done';
+        const out = [
+          r.stdout || '',
+          r.stderr ? `[stderr]\n${r.stderr}` : '',
+          r.truncated ? '[输出已截断]' : '',
+        ].filter(Boolean).join('\n').trim();
+        return `exit=${r.code}\n${out || '(无输出)'}`;
+      } catch (e) {
+        rec.status = 'error';
+        return `执行失败：${e.message}`;
+      } finally {
+        renderAIMsgs();
+      }
+    }
+
+    if (name === 'read_file') {
+      const p = String(args.path || '').trim();
+      if (!p) return '缺少路径。';
+      rec.cmd = p;
+      rec.status = 'running';
+      renderAIMsgs();
+      try {
+        const d = await api(`/api/files/read?session=${state.current.id}&path=${encodeURIComponent(p)}`);
+        rec.status = 'done';
+        return d.truncated ? `${d.content}\n[文件过大，已截断]` : d.content;
+      } catch (e) {
+        rec.status = 'error';
+        return `读取失败：${e.message}`;
+      } finally {
+        renderAIMsgs();
+      }
+    }
+
+    if (name === 'list_dir') {
+      const p = String(args.path || '').trim();
+      rec.cmd = p || '.';
+      rec.status = 'running';
+      renderAIMsgs();
+      try {
+        const d = await api(`/api/files/list?session=${state.current.id}&path=${encodeURIComponent(p)}`);
+        const lines = (d.entries || []).map((n) => `${n.dir ? 'd' : '-'} ${n.mode || ''} ${String(n.size).padStart(10)} ${n.name}`);
+        rec.status = 'done';
+        return `${d.path}\n${lines.join('\n') || '(空目录)'}`;
+      } catch (e) {
+        rec.status = 'error';
+        return `列目录失败：${e.message}`;
+      } finally {
+        renderAIMsgs();
+      }
+    }
+
+    return `未知工具 ${name}`;
+  }
+
+  async function aiRun() {
+    state.aiBusy = true;
+    setAIStatus(true);
+    try {
+      for (let round = 0; round < 5; round++) {
+        const messages = [{ role: 'system', content: aiSystemPrompt() }, ...state.aiMsgs.map(({ error, ...m }) => m)];
+        const calls = [];
+        let text = '';
+        state.aiDraft = '';
+        renderAIMsgs();
+
+        await aiStream({ messages, tools: AI_TOOLS, toolChoice: 'auto' }, (ev) => {
+          const delta = ev.choices && ev.choices[0] && ev.choices[0].delta;
+          if (!delta) return;
+          if (delta.content) {
+            text += delta.content;
+            state.aiDraft = text;
+            renderAIMsgs();
+          }
+          if (delta.tool_calls) {
+            mergeToolDelta(calls, delta.tool_calls);
+          }
+        });
+
+        state.aiDraft = '';
+        const pendingCalls = calls.filter((c) => c && c.function && c.function.name);
+        if (!pendingCalls.length) {
+          state.aiMsgs.push({ role: 'assistant', content: text || '（模型没有返回内容）' });
+          renderAIMsgs();
+          break;
+        }
+        state.aiMsgs.push({
+          role: 'assistant',
+          content: text || null,
+          tool_calls: pendingCalls.map((c, i) => ({
+            id: c.id || `call_${Date.now()}_${i}`,
+            type: 'function',
+            function: { name: c.function.name, arguments: c.function.arguments || '{}' },
+          })),
+        });
+        renderAIMsgs();
+
+        const assistantMsg = state.aiMsgs[state.aiMsgs.length - 1];
+        for (const call of assistantMsg.tool_calls) {
+          const result = await execToolCall(call);
+          state.aiMsgs.push({ role: 'tool', tool_call_id: call.id, content: String(result).slice(0, 24000) });
+        }
+        renderAIMsgs();
+      }
+    } catch (e) {
+      state.aiDraft = '';
+      state.aiMsgs.push({ role: 'assistant', content: e.message, error: true });
+    } finally {
+      state.aiBusy = false;
+      setAIStatus(false);
+      renderAIMsgs();
+    }
+  }
+
+  function setAIStatus(busy) {
+    const b = $('#aiSend');
+    if (b) {
+      b.disabled = busy;
+      b.textContent = busy ? '…' : '发送';
+    }
+  }
+
+  async function submitAI(seed) {
+    if (state.aiBusy) return;
+    if (!state.ai || !state.ai.enabled) {
+      toast('先在设置里启用 AI 并填写接口', true, 3600);
+      return;
+    }
+    if (!state.ai.hasKey) {
+      toast('还没有填写 API Key', true, 3600);
+      return;
+    }
+    if (!state.current) {
+      toast('先打开一个会话', true);
+      return;
+    }
+    const input = $('#aiInput');
+    const text = (seed !== undefined ? seed : input.value).trim();
+    if (!text) return;
+    if (seed === undefined) input.value = '';
+    const ta = input;
+    ta.style.height = '';
+    state.aiMsgs.push({ role: 'user', content: text });
+    renderAIMsgs();
+    await aiRun();
+  }
+
+  function openAIDrawer(seed) {
+    state.aiOpen = true;
+    openModal('aiDrawer');
+    if (seed) {
+      $('#aiInput').value = seed;
+    }
+    setTimeout(() => {
+      $('#aiInput').focus();
+      const body = $('#aiBody');
+      body.scrollTop = body.scrollHeight;
+    }, 80);
+  }
+
+  async function testAIConnection() {
+    const hint = $('#aiSaveHint');
+    try {
+      hint.textContent = '正在测试…';
+      await saveAIConfig(true);
+      let first = '';
+      await aiStream({ messages: [{ role: 'user', content: '回复 ok' }], toolChoice: null }, (ev) => {
+        const d = ev.choices && ev.choices[0] && ev.choices[0].delta;
+        if (d && d.content) first += d.content;
+      });
+      hint.textContent = first ? `连接正常（${state.ai.model}）` : '已连通，但模型没有返回内容';
+    } catch (e) {
+      hint.textContent = '测试失败：' + e.message;
+    }
+  }
+
+  function bindExtras() {
+    if (state.extrasBound) return;
+    state.extrasBound = true;
+
+    /* command library */
+    $('#cmdSearch').addEventListener('input', debounce(renderSnippets, 120));
+    $('#cmdAdd').addEventListener('click', () => openSnippetEditor(null));
+    $('#snippetForm').addEventListener('submit', submitSnippet);
+    $('#cmdList').addEventListener('click', (e) => {
+      const more = e.target.closest('[data-snippet-menu]');
+      if (more) {
+        const id = more.dataset.snippetMenu;
+        const sp = state.snippets.find((x) => x.id === id);
+        if (!sp) return;
+        const r = more.getBoundingClientRect();
+        showMenu(r.left - 120, r.bottom + 4, [
+          { label: '编辑', icon: 'i-edit', onClick: () => openSnippetEditor(sp) },
+          { label: '复制命令', icon: 'i-copy', onClick: () => copyText(sp.command) },
+          { sep: true },
+          { label: '删除', icon: 'i-trash', danger: true, onClick: () => removeSnippet(sp.id) },
+        ]);
+        return;
+      }
+      const item = e.target.closest('[data-snippet]');
+      if (!item) return;
+      const sp = state.snippets.find((x) => x.id === item.dataset.snippet);
+      if (sp) insertCommand(sp.command);
+    });
+
+    /* AI */
+    $('#aiBtn').addEventListener('click', () => openAIDrawer());
+    $('#aiForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitAI();
+    });
+    $('#aiInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submitAI();
+      }
+    });
+    $('#aiInput').addEventListener('input', (e) => {
+      const el = e.target;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    });
+    $('#aiClearBtn').addEventListener('click', () => {
+      state.aiMsgs = [];
+      state.aiTools.clear();
+      state.aiDraft = '';
+      renderAIMsgs();
+    });
+    $('#aiMsgs').addEventListener('click', (e) => {
+      const ok = e.target.closest('[data-tool-ok]');
+      if (ok) {
+        resolveTool(ok.dataset.toolOk, true);
+        return;
+      }
+      const no = e.target.closest('[data-tool-no]');
+      if (no) {
+        resolveTool(no.dataset.toolNo, false);
+        return;
+      }
+      const copy = e.target.closest('[data-tool-copy]');
+      if (copy) {
+        const rec = state.aiTools.get(copy.dataset.toolCopy);
+        if (rec && rec.cmd) copyText(rec.cmd);
+      }
+    });
+    $('#aiSaveBtn').addEventListener('click', async () => {
+      try {
+        await saveAIConfig(false);
+        toast('AI 设置已保存');
+      } catch (e) {
+        $('#aiSaveHint').textContent = e.message;
+      }
+    });
+    $('#aiTestBtn').addEventListener('click', testAIConnection);
+    $('#aiPerm').addEventListener('change', (e) => {
+      const badge = $('#aiPermBadge');
+      const full = e.target.value === 'full';
+      if (badge) {
+        badge.textContent = full ? '完全权限' : '只读';
+        badge.classList.toggle('full', full);
+      }
+    });
+
+    /* update */
+    $('#ubApply').addEventListener('click', applyUpdate);
+    $('#ubLater').addEventListener('click', () => {
+      state.updateDismissed = true;
+      renderUpdate();
+    });
+    $('#ubSkip').addEventListener('click', skipVersion);
+    $('#updCheckBtn').addEventListener('click', () => checkUpdate(true));
+    $('#updApplyBtn').addEventListener('click', applyUpdate);
+    $('#updAuto').addEventListener('change', async (e) => {
+      try {
+        state.update = await api('/api/update', { method: 'PUT', body: { autoCheck: e.target.checked } });
+        renderUpdate();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+
+    /* transfer */
+    $('#exportBtn').addEventListener('click', exportData);
+    $('#importBtn').addEventListener('click', () => $('#importInput').click());
+    $('#importInput').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) importData(f);
+    });
+    $('#snippetResetBtn').addEventListener('click', resetSnippets);
+  }
 
   async function init() {
     bindApp();

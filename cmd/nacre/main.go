@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -16,17 +18,38 @@ import (
 	"github.com/Mr-losfer/nacre/internal/config"
 	"github.com/Mr-losfer/nacre/internal/sshx"
 	"github.com/Mr-losfer/nacre/internal/store"
+	"github.com/Mr-losfer/nacre/internal/update"
 )
 
-var version = "1.0.0"
+var version = "dev"
 
 func main() {
+	showVersion := flag.Bool("version", false, "print version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+
 	// Keep the footprint small: this process may sit on a NAS with 1GB RAM.
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(320 << 20)
 
 	cfg := config.Load(version)
 	log.SetFlags(log.Ldate | log.Ltime)
+
+	// A previous run may have staged a newer binary. Verify it before handing
+	// over, so a bad download cannot take the service down.
+	if path, ver, ok := update.Staged(cfg.DataDir, version); ok {
+		if err := update.Verify(path, ver); err != nil {
+			log.Printf("已下载的 %s 自检失败，继续使用当前版本：%v", ver, err)
+		} else {
+			log.Printf("切换到已下载的新版本 %s", ver)
+			if err := update.Exec(path); err != nil {
+				log.Printf("切换失败，继续使用当前版本：%v", err)
+			}
+		}
+	}
 
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
@@ -41,7 +64,7 @@ func main() {
 	}
 
 	mgr := sshx.NewManager(st, cfg)
-	srv, err := api.New(cfg, st, mgr)
+	srv, err := api.New(cfg, st, mgr, version)
 	if err != nil {
 		log.Fatalf("初始化失败: %v", err)
 	}
@@ -58,6 +81,24 @@ func main() {
 		defer t.Stop()
 		for range t.C {
 			mgr.Reap()
+		}
+	}()
+
+	// Check for releases every six hours. The first attempt waits a little so
+	// boot stays quiet on slow disks.
+	go func() {
+		timer := time.NewTimer(45 * time.Second)
+		defer timer.Stop()
+		for {
+			<-timer.C
+			if st.UpdateState().AutoCheck {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				if _, err := srv.CheckUpdate(ctx); err != nil {
+					log.Printf("检查更新失败: %v", err)
+				}
+				cancel()
+			}
+			timer.Reset(6 * time.Hour)
 		}
 	}()
 

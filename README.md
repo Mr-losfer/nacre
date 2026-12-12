@@ -49,9 +49,14 @@ Nacre 把「临时开个 SSH」变成一件安静的事：本地与远程两个�
 | **连接测试** | 保存前先测：握手耗时 + 服务端 banner，认证失败会给中文原因 |
 | **会话保持** | 关掉页面也不断线，默认 24 小时，可设 1 小时 ~ 30 天；重开浏览器自动接回原终端 |
 | **完整终端** | xterm.js + 真 PTY，复制/粘贴/全选/清屏，右键菜单，手机端方向键与 Ctrl 组合键 |
-| **文件树** | 桌面右侧常驻：浏览、上传、下载、新建目录、重命名、删除、在线编辑文本 |
+| **文件树** | 桌面右侧常驻：浏览、上传、下载、新建目录、重命名、删除 |
+| **在线编辑** | CodeMirror 5：JSON / JS / PHP / CSS / SQL / Shell / YAML 等 20+ 语言高亮，行号、搜索、Ctrl+S |
+| **快捷命令** | 内置 16 条常用诊断命令，按系统 / 网络 / Docker / 日志 / 维护分组；可自定义；点击只插入不执行 |
+| **AI 助手** | 接任意 OpenAI 兼容接口。能读文件、列目录、执行命令；只读模式下改动类命令需你确认，危险片段标红 |
 | **实时监控** | CPU 曲线、内存、负载、上下行速率、磁盘占用、系统与内核信息 |
-| **可调外观** | 石墨 / 纸白双主题；终端背景支持预设、自定义图片、不透明度与模糊 |
+| **可调外观** | 石墨 / 纸白双主题；终端背景支持预设、自定义图片、不透明度与模糊；WebGL 渲染自动降级 |
+| **一键更新** | 每 6 小时查一次 GitHub，确认后下载对应架构二进制，校验 sha256 后原地重启 |
+| **数据迁移** | 导出 zip（含凭据密钥），换机导入即恢复；导入后自动重启并要求重新登录 |
 | **响应式** | 桌面三栏，平板抽屉，手机底部面板；全触控可用 |
 | **装得上** | 一条 `docker run`；或构建 fnOS `.fpk`，安装向导里设置端口与访问密码 |
 
@@ -101,8 +106,8 @@ Nacre 是单二进制应用，不需要在 fnOS 里再套一层 Docker。
 
 ```bash
 # 需要 Go 1.21+
-make fpk        # x86_64 → dist/nacre_1.0.0_x86.fpk
-make fpk-arm    # ARM64  → dist/nacre_1.0.0_arm.fpk
+make fpk        # x86_64 → dist/nacre_<version>_x86.fpk
+make fpk-arm    # ARM64  → dist/nacre_<version>_arm.fpk
 ```
 
 安装包内已经包含：`manifest`、图标、`config/privilege`、桌面入口 `app/ui/config`、九个生命周期脚本，以及三份向导：
@@ -113,9 +118,9 @@ make fpk-arm    # ARM64  → dist/nacre_1.0.0_arm.fpk
 
 安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。
 
-不想自己打包：到 [Releases](https://github.com/Mr-losfer/nacre/releases) 直接下载 `nacre_1.0.0_x86.fpk`（未签名，仅供测试）。
+fnOS 包不在 CI 里构建（需要开发者证书），请按上面的命令本地出包。
 
-> `fnpack` 存在时会调用官方打包命令；没有时会退化为未签名 tar 归档，仅供本地检查。上架或正式分发请用开发者证书签名，细节见 [docs/fnos.md](docs/fnos.md)。
+把 `developer.key` / `developer.crt` 放进 `certs/`（已在 `.gitignore` 里），`make fpk` 会自动用 `fnpack build --key … --cert …` 签名；没有证书时退回 `--nosign`。细节见 [docs/fnos.md](docs/fnos.md)。
 
 fnOS 下「本地会话」连接 `127.0.0.1:22`，即飞牛本机；需要在系统设置里开启 SSH 服务。
 
@@ -127,6 +132,9 @@ fnOS 下「本地会话」连接 `127.0.0.1:22`，即飞牛本机；需要在系
 - 手机：底部功能键条可滚动，`ctrl` 为一次性组合键，长按输入框可正常粘贴
 - 桌面点「面板」收起右栏，终端会自动重新计算列宽
 - 设置里调整的项会即时生效，并保存到服务端（换设备也一样）
+- 右侧「命令」页签点一下即把命令填进输入行，回车才执行
+- 终端里选中一段文字后右键，可以让 AI 解释报错
+- 被折叠的会话会在后台活着，重新打开页面会自动接回
 
 ## 配置
 
@@ -150,6 +158,18 @@ data/
 └── ...             # SSH 会话只在内存中，不落盘
 ```
 
+## 更新
+
+Docker 版启动 45 秒后检查一次，之后每 6 小时查一次 GitHub Releases。发现新版本时首页底部会出现一条提示：
+
+- **立即更新**：下载与当前架构匹配的二进制，比对 `checksums.txt` 里的 sha256 后写入 `/data/bin/`，自检通过便原地 `exec` 重启。镜像层不变，但在容器重建前会一直跑新版本。
+- **稍后**：本次打开页面不再提示。
+- **跳过此版本**：记住这个版本，除非手动检查，否则不再打扰。
+
+fnOS 版只提示、不自动更新，请走应用中心，避免和包管理冲突。手动检查在「设置 → 更新」。
+
+热更新依赖 Release 里的 `nacre-linux-{amd64,arm64,arm}` 与 `checksums.txt`，CI 在打 tag 时自动生成。
+
 ## 安全说明
 
 - 单用户单密码。密码用 **bcrypt (cost 12)** 存储；登录失败 8 次后锁定 5 分钟。
@@ -159,6 +179,9 @@ data/
 - **主机指纹未做固定校验**（首次连接即信任）。这是为了容器升级、NAS 重装后不中断使用而做的取舍；在不可信网络里请自行评估风险。
 - 不要把端口直接暴露到公网。需要外网访问时，请放在 HTTPS 反向代理之后，并加一层访问控制。
 - 终端与 SFTP 的权限等同于你登录的那台服务器上的账号权限。
+- **AI 的 API Key 用同一把 AES-256-GCM 密钥加密**，只存在服务端，浏览器永远拿不到；对话内容直接发往你填的接口，不经过任何中转。
+- AI 的「只读」模式会拦下改动类命令等你点确认；「完全」模式下仍会把 `rm -rf`、`mkfs`、`dd` 这类片段标红，但不会阻止执行。
+- **导出的备份 zip 里带 `secret.key`**，拿着它就能解开备份中的所有密码与私钥。请像对待私钥一样保管，不要放进网盘公开目录或聊天记录。
 
 ## 开发
 
@@ -174,6 +197,22 @@ docker build -t nacre:latest .
 ```
 
 前端没有构建步骤：`web/static/` 直接 `go:embed` 进二进制，改完 CSS/JS 重新 `go build` 即可。
+
+### 版本号
+
+唯一来源是仓库根目录的 `VERSION` 文件，Makefile 和打包脚本都从它读。
+
+```bash
+make bump-patch   # 1.1.0 → 1.1.1，修 bug
+make bump-minor   # 1.1.0 → 1.2.0，加功能
+make version      # 看当前版本
+```
+
+打 tag 时 CI 会用这个版本构建镜像、二进制和 fpk：
+
+```bash
+git tag v1.1.1 && git push origin v1.1.1
+```
 
 ```
 cmd/nacre/          入口
@@ -201,6 +240,17 @@ fpk/                fnOS 打包模板
 | `GET` | `/api/files/list` | SFTP 列目录 |
 | `POST` | `/api/files/upload` | 上传 |
 | `GET` | `/api/files/download` | 下载 |
+| `GET/POST` | `/api/snippets` | 快捷命令列表 / 新增 |
+| `PUT/DELETE` | `/api/snippets/{id}` | 修改 / 删除 |
+| `POST` | `/api/exec` | 在会话里一次性执行命令 |
+| `GET/PUT` | `/api/ai/config` | AI 配置读取 / 保存 |
+| `POST` | `/api/ai/chat` | AI 对话（SSE 流式） |
+| `GET/PUT` | `/api/update` | 更新状态 / 自动检查开关 |
+| `POST` | `/api/update/check` | 立即检查 |
+| `POST` | `/api/update/apply` | 下载并原地重启 |
+| `POST` | `/api/update/skip` | 跳过某个版本 |
+| `GET` | `/api/export` | 导出备份 zip |
+| `POST` | `/api/import` | 导入备份 |
 
 ## Roadmap
 

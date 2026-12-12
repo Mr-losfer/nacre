@@ -15,7 +15,9 @@ make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
 2. 从 `assets/icon-*.png.b64` 还原图标（仓库不存二进制）
 3. 交叉编译静态二进制到 `app/bin/nacre`
 4. 替换 `manifest` 中的 `@@VERSION@@`、`@@PLATFORM@@`
-5. 有 `fnpack` 时调用 `fnpack build --nosign`，否则打成 tar.gz 归档
+5. 有 `fnpack` 时：`certs/developer.key` 与 `certs/developer.crt` 都在就带签名构建（`fnpack build --key … --cert …`），缺证书则退回 `fnpack build --nosign`；没有 `fnpack` 时打成 tar.gz 归档
+
+签名路径可用环境变量覆盖：`make fpk KEY=/path/dev.key CERT=/path/dev.crt`。
 
 > 架构与 `platform` 一一对应：amd64 → `x86`，arm64 → `arm`。文档明确说明 `platform=all` 不会自动兼容双架构，所以这里按架构分别出包。
 
@@ -53,7 +55,7 @@ make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
 
 ```ini
 appname=Nacre
-version=1.0.0
+version=@@VERSION@@         ; 构建时取自仓库根目录 VERSION 文件
 display_name=Nacre
 source=thirdparty
 platform=x86                 ; 按架构生成
@@ -123,18 +125,27 @@ printf '%s' "$wizard_password" > "$TRIM_PKGVAR/.provision"   # 0600
 
 ## 5. 签名与发布
 
+证书只需放在仓库根目录的 `certs/` 下（该目录已被 `.gitignore` 排除，不会进版本库）：
+
 ```bash
-# 生成密钥（只上传 csr，绝不上传 key）
+mkdir -p certs
+cp developer.key developer.crt certs/
+chmod 600 certs/developer.key
+
+make fpk        # 输出 → signing with developer.crt / Packing successfully
+```
+
+`fpk/build.sh` 检测到证书后会自动调用 `fnpack build --key … --cert …`，无需 `fnpack cert import`。产物在 `dist/nacre_<version>_<arch>.fpk`，包内 `META-INF/` 会多出 `signature.json`、`checksums.json`、`developer.crt`。
+
+首次申请证书时（key 自行保管，只上传 csr）：
+
+```bash
 openssl req -new -newkey rsa:2048 -nodes \
   -keyout developer.key -out developer.csr \
   -subj "/CN=fnOS Development/O=fnOS/OU=P1"
-
-fnpack cert import -key ./developer.key -crt ./developer.crt
-fnpack cert status
-fnpack build
 ```
 
-`fnpack build --nosign` 仅用于本地安装测试，应用中心不接受未签名包。签名后包内会多出 `META-INF/{signature.json,checksums.json,developer.crt}`。
+没有证书或想跳过签名时：`make fpk NOSIGN=1`。`--nosign` 的包只适合本地安装测试，应用中心不接受。
 
 ## 6. 排错
 

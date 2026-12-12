@@ -60,6 +60,42 @@ type Settings struct {
 
 	// Terminal extras
 	MonoFont string `json:"monoFont"`
+
+	// Renderer is "auto" | "webgl" | "dom".
+	Renderer string `json:"renderer"`
+}
+
+// Snippet is a saved command. Builtin ones ship with the app and can be
+// edited or deleted like any other; the flag only drives the default set.
+type Snippet struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Command string `json:"command"`
+	Group   string `json:"group,omitempty"`
+	Note    string `json:"note,omitempty"`
+	Builtin bool   `json:"builtin,omitempty"`
+}
+
+// AIConfig holds an OpenAI-compatible endpoint. KeyEnc never leaves the
+// process; the API layer reports HasKey instead.
+type AIConfig struct {
+	Enabled     bool    `json:"enabled"`
+	BaseURL     string  `json:"baseUrl"`
+	Model       string  `json:"model"`
+	Temperature float64 `json:"temperature"`
+	Permission  string  `json:"permission"` // full | readonly
+	HasKey      bool    `json:"hasKey"`
+	KeyEnc      string  `json:"keyEnc,omitempty"`
+}
+
+// UpdateState is both preference and last-check cache.
+type UpdateState struct {
+	AutoCheck bool   `json:"autoCheck"`
+	Skipped   string `json:"skipped,omitempty"`
+	Latest    string `json:"latest,omitempty"`
+	Notes     string `json:"notes,omitempty"`
+	URL       string `json:"url,omitempty"`
+	CheckedAt int64  `json:"checkedAt,omitempty"`
 }
 
 func defaultSettings() Settings {
@@ -81,6 +117,32 @@ func defaultSettings() Settings {
 		CopyOnSelect:    false,
 		RightClickPaste: true,
 		MonoFont:        "mono",
+		Renderer:        "auto",
+	}
+}
+
+func defaultSnippets() []Snippet {
+	return []Snippet{
+		{ID: "b-sysinfo", Name: "系统概况", Command: "uname -a && uptime", Group: "系统", Builtin: true},
+		{ID: "b-disk", Name: "磁盘占用", Command: "df -hT -x tmpfs -x devtmpfs", Group: "系统", Builtin: true},
+		{ID: "b-mem", Name: "内存占用", Command: "free -h", Group: "系统", Builtin: true},
+		{ID: "b-topcpu", Name: "CPU 前 10", Command: "ps aux --sort=-%cpu | head -n 11", Group: "系统", Builtin: true},
+		{ID: "b-bigdir", Name: "一级目录大小", Command: "du -xh --max-depth=1 / 2>/dev/null | sort -rh | head -n 15", Group: "系统", Builtin: true},
+
+		{ID: "b-ports", Name: "监听端口", Command: "ss -tulnp", Group: "网络", Builtin: true},
+		{ID: "b-estab", Name: "已建立连接", Command: "ss -tnp state established", Group: "网络", Builtin: true},
+		{ID: "b-route", Name: "路由表", Command: "ip route", Group: "网络", Builtin: true},
+		{ID: "b-pubip", Name: "公网 IP", Command: "curl -s --max-time 5 https://ipinfo.io/ip", Group: "网络", Builtin: true},
+
+		{ID: "b-dps", Name: "容器列表", Command: "docker ps -a --format 'table {{.Names}}\\t{{.Image}}\\t{{.Status}}\\t{{.Ports}}'", Group: "Docker", Builtin: true},
+		{ID: "b-dstats", Name: "容器资源", Command: "docker stats --no-stream", Group: "Docker", Builtin: true},
+		{ID: "b-ddf", Name: "Docker 磁盘", Command: "docker system df", Group: "Docker", Builtin: true},
+
+		{ID: "b-journal", Name: "系统日志 100 行", Command: "journalctl -n 100 --no-pager", Group: "日志", Builtin: true},
+		{ID: "b-authlog", Name: "认证日志", Command: "tail -n 50 /var/log/auth.log 2>/dev/null || tail -n 50 /var/log/secure", Group: "日志", Builtin: true},
+
+		{ID: "b-failed", Name: "异常服务", Command: "systemctl --failed --no-pager", Group: "维护", Builtin: true},
+		{ID: "b-dropcache", Name: "释放页缓存", Command: "sync && echo 3 | sudo tee /proc/sys/vm/drop_caches", Group: "维护", Note: "需要 root，会清空文件缓存", Builtin: true},
 	}
 }
 
@@ -90,6 +152,12 @@ type data struct {
 	Epoch        int64         `json:"epoch"`
 	Connections  []*Connection `json:"connections"`
 	Settings     Settings      `json:"settings"`
+
+	Snippets     []Snippet   `json:"snippets,omitempty"`
+	SnippetsInit bool        `json:"snippetsInit,omitempty"`
+	AI           AIConfig    `json:"ai,omitempty"`
+	Update       UpdateState `json:"update,omitempty"`
+	UpdateInit   bool        `json:"updateInit,omitempty"`
 }
 
 type Store struct {
@@ -132,6 +200,35 @@ func Open(dir string) (*Store, error) {
 	}
 	if s.d.Settings.Scrollback <= 0 {
 		s.d.Settings.Scrollback = 5000
+	}
+	if s.d.Settings.Renderer == "" {
+		s.d.Settings.Renderer = "auto"
+	}
+	needSave := false
+	if !s.d.SnippetsInit {
+		s.d.Snippets = defaultSnippets()
+		s.d.SnippetsInit = true
+		needSave = true
+	}
+	if s.d.AI.BaseURL == "" {
+		s.d.AI.BaseURL = "https://api.openai.com/v1"
+		s.d.AI.Model = "gpt-4o-mini"
+		s.d.AI.Temperature = 0.2
+		s.d.AI.Permission = "readonly"
+		needSave = true
+	}
+	if s.d.AI.Permission == "" {
+		s.d.AI.Permission = "readonly"
+	}
+	if !s.d.UpdateInit {
+		s.d.Update = UpdateState{AutoCheck: true}
+		s.d.UpdateInit = true
+		needSave = true
+	}
+	if needSave {
+		if err := s.saveLocked(); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
 }
@@ -346,6 +443,156 @@ func (s *Store) SetSettings(v Settings) error {
 	if v.Scrollback <= 0 {
 		v.Scrollback = 5000
 	}
+	if v.Renderer != "webgl" && v.Renderer != "dom" {
+		v.Renderer = "auto"
+	}
 	s.d.Settings = v
+	return s.saveLocked()
+}
+
+// ---------- snippets ----------
+
+func (s *Store) Snippets() []Snippet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]Snippet, len(s.d.Snippets))
+	copy(out, s.d.Snippets)
+	return out
+}
+
+func (s *Store) UpsertSnippet(sp Snippet) (*Snippet, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.TrimSpace(sp.Name) == "" {
+		return nil, errors.New("名称不能为空")
+	}
+	if strings.TrimSpace(sp.Command) == "" {
+		return nil, errors.New("命令不能为空")
+	}
+	if sp.ID == "" {
+		sp.ID = newID()
+		sp.Builtin = false
+		s.d.Snippets = append(s.d.Snippets, sp)
+	} else {
+		found := false
+		for i := range s.d.Snippets {
+			if s.d.Snippets[i].ID == sp.ID {
+				sp.Builtin = s.d.Snippets[i].Builtin
+				s.d.Snippets[i] = sp
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, ErrNotFound
+		}
+	}
+	if err := s.saveLocked(); err != nil {
+		return nil, err
+	}
+	out := sp
+	return &out, nil
+}
+
+func (s *Store) DeleteSnippet(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.d.Snippets[:0]
+	found := false
+	for _, sp := range s.d.Snippets {
+		if sp.ID == id {
+			found = true
+			continue
+		}
+		next = append(next, sp)
+	}
+	if !found {
+		return ErrNotFound
+	}
+	s.d.Snippets = next
+	return s.saveLocked()
+}
+
+func (s *Store) ResetSnippets() ([]Snippet, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.d.Snippets = defaultSnippets()
+	if err := s.saveLocked(); err != nil {
+		return nil, err
+	}
+	out := make([]Snippet, len(s.d.Snippets))
+	copy(out, s.d.Snippets)
+	return out, nil
+}
+
+// ---------- ai ----------
+
+func (s *Store) AIConfig() AIConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := s.d.AI
+	c.HasKey = c.KeyEnc != ""
+	c.KeyEnc = ""
+	return c
+}
+
+// SetAIConfig stores the endpoint. A key of "" keeps the existing one,
+// "-" clears it.
+func (s *Store) SetAIConfig(c AIConfig, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c.KeyEnc = s.d.AI.KeyEnc
+	switch key {
+	case "":
+		// keep
+	case "-":
+		c.KeyEnc = ""
+	default:
+		enc, err := s.key.seal([]byte(strings.TrimSpace(key)))
+		if err != nil {
+			return err
+		}
+		c.KeyEnc = enc
+	}
+	if c.Permission != "full" {
+		c.Permission = "readonly"
+	}
+	if c.BaseURL == "" {
+		c.BaseURL = "https://api.openai.com/v1"
+	}
+	c.BaseURL = strings.TrimRight(c.BaseURL, "/")
+	if c.Temperature <= 0 || c.Temperature > 2 {
+		c.Temperature = 0.2
+	}
+	s.d.AI = c
+	return s.saveLocked()
+}
+
+func (s *Store) AIKey() string {
+	s.mu.RLock()
+	enc := s.d.AI.KeyEnc
+	s.mu.RUnlock()
+	if enc == "" {
+		return ""
+	}
+	raw, err := s.key.open(enc)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// ---------- update ----------
+
+func (s *Store) UpdateState() UpdateState {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.d.Update
+}
+
+func (s *Store) SetUpdateState(u UpdateState) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.d.Update = u
 	return s.saveLocked()
 }

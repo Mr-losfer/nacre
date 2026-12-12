@@ -18,6 +18,7 @@ import (
 	"github.com/Mr-losfer/nacre/internal/config"
 	"github.com/Mr-losfer/nacre/internal/sshx"
 	"github.com/Mr-losfer/nacre/internal/store"
+	"github.com/Mr-losfer/nacre/internal/update"
 	webassets "github.com/Mr-losfer/nacre/web"
 )
 
@@ -28,6 +29,11 @@ type Server struct {
 	authm   *auth.Manager
 	static  fs.FS
 	started time.Time
+	version string
+	upd     *update.Checker
+
+	updMu      sync.Mutex
+	updRunning bool
 
 	limMu sync.Mutex
 	lim   map[string]*attempt
@@ -38,7 +44,7 @@ type attempt struct {
 	until time.Time
 }
 
-func New(cfg config.Config, st *store.Store, mgr *sshx.Manager) (*Server, error) {
+func New(cfg config.Config, st *store.Store, mgr *sshx.Manager, version string) (*Server, error) {
 	sub, err := fs.Sub(webassets.FS, "static")
 	if err != nil {
 		return nil, err
@@ -59,6 +65,8 @@ func New(cfg config.Config, st *store.Store, mgr *sshx.Manager) (*Server, error)
 		authm:   auth.New(key, st.Epoch, 30*24*time.Hour),
 		static:  sub,
 		started: time.Now(),
+		version: version,
+		upd:     update.New(),
 		lim:     make(map[string]*attempt),
 	}, nil
 }
@@ -143,6 +151,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleBackground(w, r)
 	case len(segs) == 3 && segs[1] == "background":
 		s.handleBackgroundFile(w, r, segs[2])
+	case p == "/api/snippets":
+		s.handleSnippets(w, r)
+	case p == "/api/snippets/reset":
+		s.handleSnippetsReset(w, r)
+	case len(segs) >= 3 && segs[1] == "snippets":
+		s.handleSnippet(w, r, segs[2])
+	case p == "/api/ai/config":
+		s.handleAIConfig(w, r)
+	case p == "/api/ai/chat":
+		s.handleAIChat(w, r)
+	case p == "/api/exec":
+		s.handleExec(w, r)
+	case p == "/api/update":
+		s.handleUpdate(w, r)
+	case p == "/api/update/check":
+		s.handleUpdateCheck(w, r)
+	case p == "/api/update/apply":
+		s.handleUpdateApply(w, r)
+	case p == "/api/update/skip":
+		s.handleUpdateSkip(w, r)
+	case p == "/api/export":
+		s.handleExport(w, r)
+	case p == "/api/import":
+		s.handleImport(w, r)
 	default:
 		writeErr(w, http.StatusNotFound, "接口不存在")
 	}

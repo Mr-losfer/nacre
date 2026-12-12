@@ -7,6 +7,8 @@
 <meta name="theme-color" content="#0c0d0c">
 <title>Nacre · SSH 工作台</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/codemirror.css">
+<link rel="stylesheet" href="/vendor/cm-dialog.css">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -40,6 +42,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4.5"/><path d="M4 19.5h16"/><path d="m7.5 14 3.2-4.2 2.8 2.4 4-5.2"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c.7 4.6 3 6.9 7.6 7.6-4.6.7-6.9 3-7.6 7.6-.7-4.6-3-6.9-7.6-7.6 4.6-.7 6.9-3 7.6-7.6Z"/><path d="M18.6 16.4c.3 1.6 1 2.3 2.6 2.6-1.6.3-2.3 1-2.6 2.6-.3-1.6-1-2.3-2.6-2.6 1.6-.3 2.3-1 2.6-2.6Z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L8 20H4v-4Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4.5 17.5 5-4.5 3.5 3 3-2.5 4 3.5"/></symbol>
@@ -114,7 +117,7 @@
     <!-- HOME -->
     <section class="home" id="homeView">
       <div class="mobile-top">
-        <button class="icon-btn" id="menuBtn" aria-label="菜单"><svg><use href="#i-menu"/></svg></button>
+        <button class="icon-btn" id="menuBtn" data-rail-toggle aria-label="菜单" type="button"><svg><use href="#i-menu"/></svg></button>
         <span class="brand-word">Nacre</span>
         <span class="dot live"></span>
       </div>
@@ -167,7 +170,8 @@
     <!-- TERMINAL -->
     <section class="workspace" id="termView" hidden>
       <header class="topbar">
-        <button class="icon-btn" id="backBtn" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+        <button class="icon-btn rail-toggle" id="menuBtnTerm" data-rail-toggle aria-label="会话列表" type="button"><svg><use href="#i-menu"/></svg></button>
+        <button class="icon-btn" id="backBtn" aria-label="返回" type="button"><svg><use href="#i-back"/></svg></button>
         <div class="tb-title">
           <span class="tb-name" id="tbName">会话</span>
           <span class="tb-host mono" id="tbHost"></span>
@@ -178,10 +182,11 @@
           <span class="tb-uptime mono" id="tbUptime"></span>
         </div>
         <div class="tb-actions">
-          <button class="chip" id="copyBtn"><svg class="ic"><use href="#i-copy"/></svg><span>复制</span></button>
-          <button class="chip" id="clearBtn"><span>清屏</span></button>
-          <button class="chip icon-only" id="panelBtn" aria-label="面板"><svg class="ic"><use href="#i-chart"/></svg></button>
-          <button class="icon-btn danger" id="closeSessionBtn" aria-label="断开"><svg><use href="#i-power"/></svg></button>
+          <button class="chip" id="copyBtn" type="button"><svg class="ic"><use href="#i-copy"/></svg><span>复制</span></button>
+          <button class="chip" id="clearBtn" type="button"><span>清屏</span></button>
+          <button class="chip icon-only" id="aiBtn" aria-label="AI" type="button"><svg class="ic"><use href="#i-spark"/></svg></button>
+          <button class="chip icon-only" id="panelBtn" aria-label="面板" type="button"><svg class="ic"><use href="#i-chart"/></svg></button>
+          <button class="icon-btn danger" id="closeSessionBtn" aria-label="断开" type="button"><svg><use href="#i-power"/></svg></button>
         </div>
       </header>
 
@@ -225,10 +230,11 @@
 
         <aside class="panel" id="panel">
           <div class="panel-tabs" role="tablist">
-            <button class="ptab active" data-tab="files" role="tab">文件</button>
-            <button class="ptab" data-tab="monitor" role="tab">监控</button>
-            <button class="ptab" data-tab="info" role="tab">信息</button>
-            <button class="icon-btn panel-close" id="panelClose" aria-label="收起"><svg><use href="#i-close"/></svg></button>
+            <button class="ptab active" data-tab="files" role="tab" type="button">文件</button>
+            <button class="ptab" data-tab="monitor" role="tab" type="button">监控</button>
+            <button class="ptab" data-tab="commands" role="tab" type="button">命令</button>
+            <button class="ptab" data-tab="info" role="tab" type="button">信息</button>
+            <button class="icon-btn panel-close" id="panelClose" aria-label="收起" type="button"><svg><use href="#i-close"/></svg></button>
           </div>
 
           <div class="panel-pane" data-pane="files">
@@ -268,6 +274,15 @@
           <div class="panel-pane" data-pane="info" hidden>
             <div class="info-list" id="infoList"></div>
           </div>
+
+          <div class="panel-pane" data-pane="commands" hidden>
+            <div class="cmd-bar">
+              <input id="cmdSearch" class="input sm" placeholder="搜索命令" autocomplete="off">
+              <button class="icon-btn sm" id="cmdAdd" title="新增命令" type="button"><svg><use href="#i-plus"/></svg></button>
+            </div>
+            <div class="cmd-list" id="cmdList"></div>
+            <div class="files-empty" id="cmdEmpty" hidden>没有匹配的命令</div>
+          </div>
         </aside>
       </div>
     </section>
@@ -275,6 +290,52 @@
 </div>
 
 <div class="scrim" id="scrim" hidden></div>
+
+<!-- ============ UPDATE BAR ============ -->
+<div class="update-bar" id="updateBar" hidden>
+  <div class="ub-main">
+    <span class="ub-dot"></span>
+    <div class="ub-text">
+      <strong id="ubTitle">有新版本</strong>
+      <span id="ubNote"></span>
+    </div>
+  </div>
+  <div class="ub-actions">
+    <button class="btn sm primary" id="ubApply" type="button">立即更新</button>
+    <button class="text-btn" id="ubLater" type="button">稍后</button>
+    <button class="text-btn" id="ubSkip" type="button">跳过此版本</button>
+  </div>
+</div>
+
+<!-- ============ AI DRAWER ============ -->
+<div class="drawer ai-drawer" id="aiDrawer" hidden role="dialog" aria-modal="true" aria-labelledby="aiTitle">
+  <header class="drawer-head ai-head">
+    <div>
+      <p class="eyebrow">AGENT</p>
+      <h2 class="modal-title" id="aiTitle">AI 助手</h2>
+    </div>
+    <div class="ai-head-actions">
+      <span class="ai-perm" id="aiPermBadge">只读</span>
+      <button class="icon-btn" id="aiClearBtn" aria-label="清空对话" title="清空对话" type="button"><svg><use href="#i-refresh"/></svg></button>
+      <button class="icon-btn" data-close="aiDrawer" aria-label="关闭" type="button"><svg><use href="#i-close"/></svg></button>
+    </div>
+  </header>
+  <div class="ai-body" id="aiBody">
+    <div class="ai-msgs" id="aiMsgs"></div>
+    <div class="ai-empty" id="aiEmpty">
+      <svg class="ai-empty-mark"><use href="#i-spark"/></svg>
+      <p>可以让它解释一段报错、给出命令，或直接查服务器状态。</p>
+      <p class="ai-empty-hint">在终端里选中文本后右键，也能一键发过来解释。</p>
+    </div>
+  </div>
+  <form class="ai-compose" id="aiForm">
+    <textarea id="aiInput" rows="2" placeholder="问点什么，或让它执行命令…" autocomplete="off"></textarea>
+    <div class="ai-compose-foot">
+      <span class="ai-hint" id="aiHint">Enter 发送 · Shift+Enter 换行</span>
+      <button class="btn primary sm" id="aiSend" type="submit">发送</button>
+    </div>
+  </form>
+</div>
 
 <!-- ============ CONNECTION MODAL ============ -->
 <div class="modal" id="connModal" hidden role="dialog" aria-modal="true" aria-labelledby="connTitle">
@@ -411,6 +472,13 @@
       </div>
 
       <div class="set-row">
+        <div class="set-label"><span>终端渲染</span><small>自动优先用 GPU 加速</small></div>
+        <select id="rendererSel" class="select">
+          <option value="auto">自动</option>
+          <option value="dom">兼容</option>
+        </select>
+      </div>
+      <div class="set-row">
         <div class="set-label"><span>光标</span></div>
         <select id="cursorSel" class="select">
           <option value="bar">竖线</option>
@@ -459,6 +527,70 @@
     </section>
 
     <section class="set-group">
+      <h3>AI 助手</h3>
+      <div class="set-row">
+        <div class="set-label"><span>启用</span><small>使用你自己的 OpenAI 兼容接口</small></div>
+        <label class="switch"><input type="checkbox" id="aiEnabled"><span></span></label>
+      </div>
+      <label class="field">
+        <span class="field-label">接口地址</span>
+        <input id="aiBaseUrl" placeholder="https://api.openai.com/v1" autocapitalize="off" spellcheck="false">
+      </label>
+      <div class="row two">
+        <label class="field"><span class="field-label">模型</span><input id="aiModel" placeholder="gpt-4o-mini" autocapitalize="off"></label>
+        <label class="field"><span class="field-label">温度</span><input id="aiTemp" type="number" min="0" max="2" step="0.1" value="0.2"></label>
+      </div>
+      <label class="field">
+        <span class="field-label">API Key</span>
+        <input id="aiKey" type="password" placeholder="留空则不修改" autocomplete="new-password">
+      </label>
+      <div class="set-row">
+        <div class="set-label"><span>权限</span><small>只读模式下，改动类命令需要你确认</small></div>
+        <select id="aiPerm" class="select">
+          <option value="readonly">只读</option>
+          <option value="full">完全</option>
+        </select>
+      </div>
+      <div class="set-actions">
+        <button class="btn ghost sm" id="aiSaveBtn" type="button">保存 AI 设置</button>
+        <button class="text-btn" id="aiTestBtn" type="button">测试连接</button>
+      </div>
+      <p class="hint" id="aiSaveHint"></p>
+    </section>
+
+    <section class="set-group">
+      <h3>更新</h3>
+      <div class="set-row">
+        <div class="set-label"><span>自动检查</span><small>每 6 小时向 GitHub 查询一次</small></div>
+        <label class="switch"><input type="checkbox" id="updAuto"><span></span></label>
+      </div>
+      <div class="about-row"><span>当前版本</span><span class="mono" id="updCurrent">—</span></div>
+      <div class="about-row"><span>最新版本</span><span class="mono" id="updLatest">—</span></div>
+      <div class="set-actions">
+        <button class="btn ghost sm" id="updCheckBtn" type="button">立即检查</button>
+        <button class="btn sm" id="updApplyBtn" type="button" hidden>更新到最新</button>
+      </div>
+      <p class="hint" id="updHint"></p>
+    </section>
+
+    <section class="set-group">
+      <h3>数据</h3>
+      <div class="set-row">
+        <div class="set-label"><span>导出备份</span><small>服务器、设置与凭据密钥</small></div>
+        <button class="btn ghost sm" id="exportBtn" type="button">导出</button>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><span>导入备份</span><small>覆盖当前数据并重启</small></div>
+        <button class="btn ghost sm" id="importBtn" type="button">导入</button>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><span>快捷命令</span><small>恢复为内置预设</small></div>
+        <button class="btn ghost sm" id="snippetResetBtn" type="button">恢复预设</button>
+      </div>
+      <p class="hint">备份包含解密凭据所需的密钥，请当作密码一样保管。</p>
+    </section>
+
+    <section class="set-group">
       <h3>安全</h3>
       <form id="pwdForm" class="pwd-form">
         <label class="field"><span class="field-label">当前密码</span><input type="password" id="pwdCurrent" autocomplete="current-password" placeholder="••••••••"></label>
@@ -488,7 +620,7 @@
       <button class="icon-btn" data-close="editorModal" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
     </header>
     <div class="modal-body no-pad">
-      <textarea id="editorArea" spellcheck="false"></textarea>
+      <div class="editor-host"><textarea id="editorArea" spellcheck="false"></textarea></div>
       <p class="editor-note" id="editorNote" hidden>文件较大，仅显示前 1MB。保存将覆盖原文件。</p>
     </div>
     <footer class="modal-foot">
@@ -534,14 +666,63 @@
   </div>
 </div>
 
+<!-- ============ SNIPPET ============ -->
+<div class="modal" id="snippetModal" hidden role="dialog" aria-modal="true" aria-labelledby="snippetTitle">
+  <form class="modal-card narrow" id="snippetForm">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow">COMMAND</p>
+        <h2 class="modal-title" id="snippetTitle">新增命令</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close="snippetModal" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <div class="modal-body">
+      <label class="field"><span class="field-label">名称</span><input id="snName" placeholder="例如：查看 Nginx 日志" required></label>
+      <label class="field"><span class="field-label">命令</span><textarea id="snCommand" rows="4" spellcheck="false" placeholder="tail -n 100 /var/log/nginx/error.log" required></textarea></label>
+      <label class="field"><span class="field-label">分组</span><input id="snGroup" placeholder="留空则归入「我的」" autocomplete="off"></label>
+      <p class="hint">命令只会插入到终端输入框，不会自动执行。</p>
+    </div>
+    <footer class="modal-foot">
+      <span></span>
+      <div class="foot-right">
+        <button class="btn ghost" type="button" data-close="snippetModal">取消</button>
+        <button class="btn primary" type="submit">保存</button>
+      </div>
+    </footer>
+    <input type="hidden" id="snId">
+  </form>
+</div>
+
 <div class="ctx" id="ctxMenu" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
 <input type="file" id="uploadInput" multiple hidden>
 <input type="file" id="bgInput" accept="image/*" hidden>
+<input type="file" id="importInput" accept=".zip,application/zip" hidden>
 
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/fit.js"></script>
+<script src="/vendor/xterm-webgl.js"></script>
+<script src="/vendor/codemirror.js"></script>
+<script src="/vendor/cm-searchcursor.js"></script>
+<script src="/vendor/cm-search.js"></script>
+<script src="/vendor/cm-dialog.js"></script>
+<script src="/vendor/cm-matchbrackets.js"></script>
+<script src="/vendor/cm-activeline.js"></script>
+<script src="/vendor/cm-clike.js"></script>
+<script src="/vendor/cm-javascript.js"></script>
+<script src="/vendor/cm-css.js"></script>
+<script src="/vendor/cm-xml.js"></script>
+<script src="/vendor/cm-htmlmixed.js"></script>
+<script src="/vendor/cm-php.js"></script>
+<script src="/vendor/cm-sql.js"></script>
+<script src="/vendor/cm-markdown.js"></script>
+<script src="/vendor/cm-shell.js"></script>
+<script src="/vendor/cm-yaml.js"></script>
+<script src="/vendor/cm-python.js"></script>
+<script src="/vendor/cm-properties.js"></script>
+<script src="/vendor/cm-diff.js"></script>
+<script src="/vendor/cm-go.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

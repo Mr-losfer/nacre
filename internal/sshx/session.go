@@ -310,6 +310,86 @@ func (s *Session) Exec(cmd string, timeout time.Duration) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// ExecResult is the outcome of a one-off command. Output is capped so a
+// runaway `yes` cannot eat the heap.
+type ExecResult struct {
+	Stdout    string `json:"stdout"`
+	Stderr    string `json:"stderr"`
+	Code      int    `json:"code"`
+	Truncated bool   `json:"truncated"`
+}
+
+const execOutputCap = 128 * 1024
+
+// Run executes a command over the existing connection and reports both
+// streams plus the exit status. The interactive PTY is untouched.
+func (s *Session) Run(cmd string, timeout time.Duration) (ExecResult, error) {
+	if s.client == nil {
+		return ExecResult{}, errors.New("会话已关闭")
+	}
+	sess, err := s.client.NewSession()
+	if err != nil {
+		return ExecResult{}, err
+	}
+	defer sess.Close()
+	out := &cappedBuffer{max: execOutputCap}
+	errb := &cappedBuffer{max: 32 * 1024}
+	sess.Stdout = out
+	sess.Stderr = errb
+	if err := sess.Start(cmd); err != nil {
+		return ExecResult{}, err
+	}
+	timer := time.AfterFunc(timeout, func() { _ = sess.Signal(ssh.SIGKILL) })
+	waitErr := sess.Wait()
+	timer.Stop()
+
+	code := 0
+	if waitErr != nil {
+		var ee *ssh.ExitError
+		if errors.As(waitErr, &ee) {
+			code = ee.ExitStatus()
+		} else {
+			code = -1
+		}
+	}
+	return ExecResult{
+		Stdout:    out.String(),
+		Stderr:    errb.String(),
+		Code:      code,
+		Truncated: out.truncated || errb.truncated,
+	}, nil
+}
+
+type cappedBuffer struct {
+	mu        sync.Mutex
+	b         []byte
+	max       int
+	truncated bool
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	room := c.max - len(c.b)
+	if room <= 0 {
+		c.truncated = true
+		return len(p), nil
+	}
+	if len(p) > room {
+		c.b = append(c.b, p[:room]...)
+		c.truncated = true
+		return len(p), nil
+	}
+	c.b = append(c.b, p...)
+	return len(p), nil
+}
+
+func (c *cappedBuffer) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return string(c.b)
+}
+
 type lockedBuffer struct {
 	mu sync.Mutex
 	b  []byte

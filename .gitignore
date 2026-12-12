@@ -3,6 +3,9 @@
 /dist/
 /.build/
 
+# signing material
+/certs/
+
 # runtime data
 /data/
 

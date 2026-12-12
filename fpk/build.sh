@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds a fnOS .fpk package. Requires Go; fnpack is used when available so the
-# package gets the official layout (and signature support).
+# package gets the official layout, and signed when a developer certificate is
+# present in ./certs (or via CERT / KEY).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-$(cat "$ROOT/VERSION" 2>/dev/null || echo 0.0.0)}"
 ARCH="${ARCH:-amd64}"
 PLATFORM="${PLATFORM:-}"
 if [ -z "$PLATFORM" ]; then
@@ -36,16 +37,29 @@ echo "→ building nacre $VERSION for linux/$ARCH"
 chmod +x "$WORK/app/bin/nacre" "$WORK"/cmd/*
 
 FPK="$OUT/nacre_${VERSION}_${PLATFORM}.fpk"
+CERT="${CERT:-$ROOT/certs/developer.crt}"
+KEY="${KEY:-$ROOT/certs/developer.key}"
+
 if command -v fnpack >/dev/null 2>&1; then
-  ( cd "$WORK" && fnpack build --nosign )
-  find "$WORK" -maxdepth 3 -name '*.fpk' -print0 | while IFS= read -r -d '' f; do mv "$f" "$FPK"; done
-  echo "✓ $FPK"
+  if [ "${NOSIGN:-0}" != "1" ] && [ -f "$CERT" ] && [ -f "$KEY" ]; then
+    echo "→ signing with $(basename "$CERT")"
+    ( cd "$WORK" && fnpack build --key "$KEY" --cert "$CERT" )
+  else
+    [ "${NOSIGN:-0}" = "1" ] || echo "！未找到证书（certs/developer.crt|key），改为无签名打包"
+    ( cd "$WORK" && fnpack build --nosign )
+  fi
+  found="$(find "$WORK" -maxdepth 3 -name '*.fpk' -print -quit)"
+  if [ -n "$found" ]; then
+    mv "$found" "$FPK"
+    echo "✓ $FPK"
+  else
+    echo "✗ fnpack 没有产出 .fpk" >&2
+    exit 1
+  fi
 else
   ( cd "$WORK" && tar -czf "$FPK" . )
   echo "✓ $FPK"
   echo
   echo "注意：当前机器未安装 fnpack，生成的是未签名归档，仅供本地检查。"
-  echo "正式安装包请安装 fnpack 后重新执行本脚本："
-  echo "  fnpack build --nosign"
-  echo "发布到应用中心前需要用开发者证书签名（fnpack build）。"
+  echo "正式安装包请安装 fnpack 后重新执行本脚本。"
 fi
