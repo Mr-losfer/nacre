@@ -1,7 +1,7 @@
-.git
-.build
-dist
-data
-fpk
-node_modules
+/.git
+/.build
+/dist
+/data
+/fpk
+/node_modules
 *.md

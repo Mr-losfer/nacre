@@ -1,7 +1,12 @@
-dist/
-.build/
-data/
+# build output
+/nacre
+/dist/
+/.build/
+
+# runtime data
+/data/
+
+# deps & editor
 node_modules/
 .DS_Store
 *.log
-nacre
