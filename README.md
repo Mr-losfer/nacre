@@ -1,0 +1,212 @@
+<p align="center">
+  <img src="assets/icon.svg" width="88" height="88" alt="Nacre">
+</p>
+
+<h1 align="center">Nacre</h1>
+
+<p align="center">
+  一个安静的 SSH 工作台。Go 单二进制，Docker 与飞牛 fnOS 原生安装包双形态。
+</p>
+
+<p align="center">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white">
+  <img alt="fnOS" src="https://img.shields.io/badge/fnOS-FPK-e2a15f">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-8a8f83">
+</p>
+
+---
+
+## 它是什么
+
+Nacre 把「临时开个 SSH」变成一件安静的事：本地与远程两个入口、会话在后台活 24 小时、右侧直接看文件和 CPU、终端可以衬一张半透明背景。
+
+没有多用户、没有云同步、没有账号体系。所有数据留在你自己的机器上。
+
+```
+┌──────────────┬────────────────────────────────────┬──────────────┐
+│  Nacre       │  测试机  root@10.0.0.8  已连接 12m │  文件  监控  │
+│              ├────────────────────────────────────┤              │
+│  ＋ 新建会话  │                                    │  /vol1       │
+│              │  root@nas:~$ uptime                │  ├ apps      │
+│  进行中   2   │   12:04:11 up 9 days               │  ├ docker    │
+│  · 测试机     │  root@nas:~$ █                     │  └ photos    │
+│  · 本机       │                                    │              │
+│              │                                    │  CPU 12%     │
+│  服务器   3   │                                    │  ▁▂▃▅▂▁▁▂   │
+│  · 生产机     │                                    │              │
+│  · NAS       │                                    │  磁盘 41%    │
+└──────────────┴────────────────────────────────────┴──────────────┘
+```
+
+## 特性
+
+| | |
+|---|---|
+| **两种入口** | 首页「本地会话 / 远程会话」。本地直连本机 SSH；远程保存服务器后一键进入 |
+| **连接测试** | 保存前先测：握手耗时 + 服务端 banner，认证失败会给中文原因 |
+| **会话保持** | 关掉页面也不断线，默认 24 小时，可设 1 小时 ~ 30 天；重开浏览器自动接回原终端 |
+| **完整终端** | xterm.js + 真 PTY，复制/粘贴/全选/清屏，右键菜单，手机端方向键与 Ctrl 组合键 |
+| **文件树** | 桌面右侧常驻：浏览、上传、下载、新建目录、重命名、删除、在线编辑文本 |
+| **实时监控** | CPU 曲线、内存、负载、上下行速率、磁盘占用、系统与内核信息 |
+| **可调外观** | 石墨 / 纸白双主题；终端背景支持预设、自定义图片、不透明度与模糊 |
+| **响应式** | 桌面三栏，平板抽屉，手机底部面板；全触控可用 |
+| **装得上** | 一条 `docker run`；或构建 fnOS `.fpk`，安装向导里设置端口与访问密码 |
+
+**内存**：实测空载约 8–10 MB RSS，带一个会话约 12 MB；每个会话额外约 1 MB，另加 512 KB 终端回滚缓冲。二进制约 6 MB，镜像基于 Alpine。
+
+## 一键启动（Docker）
+
+```bash
+docker run -d --name nacre --restart unless-stopped \
+  -p 8420:8420 \
+  -v nacre-data:/data \
+  --add-host host.docker.internal:host-gateway \
+  -e NACRE_LOCAL_HOST=host.docker.internal \
+  ghcr.io/mr-losfer/nacre:latest
+```
+
+打开 `http://你的NAS地址:8420`，首次访问会要求设置访问密码。
+
+> 镜像尚未发布到 GHCR 时，先本地构建：`docker build -t nacre:latest .`，再把上面命令里的镜像名换成 `nacre:latest`。
+
+### docker compose
+
+```bash
+git clone https://github.com/Mr-losfer/nacre.git
+cd nacre
+docker compose up -d --build
+```
+
+`docker-compose.yml` 已包含 `host.docker.internal` 映射与命名卷，开箱即用。
+
+### 想用 bind mount 保存数据
+
+```bash
+mkdir -p ./nacre-data && sudo chown -R 10001:10001 ./nacre-data
+docker run -d --name nacre -p 8420:8420 \
+  -v "$PWD/nacre-data:/data" \
+  --add-host host.docker.internal:host-gateway \
+  -e NACRE_LOCAL_HOST=host.docker.internal \
+  ghcr.io/mr-losfer/nacre:latest
+```
+
+容器以 UID `10001` 运行，目录属主不对会写不进去。
+
+## 飞牛 fnOS 原生安装
+
+Nacre 是单二进制应用，不需要在 fnOS 里再套一层 Docker。
+
+```bash
+# 需要 Go 1.21+
+make fpk        # x86_64 → dist/nacre_1.0.0_x86.fpk
+make fpk-arm    # ARM64  → dist/nacre_1.0.0_arm.fpk
+```
+
+安装包内已经包含：`manifest`、图标、`config/privilege`、桌面入口 `app/ui/config`、九个生命周期脚本，以及三份向导：
+
+- **安装向导**：设置访问端口（默认 8420）与访问密码（至少 6 位）
+- **配置向导**：应用中心里改端口、重置密码（密码留空则不修改）
+- **卸载向导**：选择「保留数据」或「清除全部数据」
+
+安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。
+
+> `fnpack` 存在时会调用官方打包命令；没有时会退化为未签名 tar 归档，仅供本地检查。上架或正式分发请用开发者证书签名，细节见 [docs/fnos.md](docs/fnos.md)。
+
+fnOS 下「本地会话」连接 `127.0.0.1:22`，即飞牛本机；需要在系统设置里开启 SSH 服务。
+
+## 使用
+
+- `N`：新建远程会话（不在输入框内时）
+- `Ctrl / ⌘ + Shift + C`：复制选中内容；无选中时复制整个回滚缓冲
+- 右键终端：复制 / 粘贴 / 全选复制 / 清屏
+- 手机：底部功能键条可滚动，`ctrl` 为一次性组合键，长按输入框可正常粘贴
+- 桌面点「面板」收起右栏，终端会自动重新计算列宽
+- 设置里调整的项会即时生效，并保存到服务端（换设备也一样）
+
+## 配置
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `NACRE_ADDR` | `0.0.0.0:8420` | 监听地址 |
+| `NACRE_DATA` | `/data` | 数据目录（配置、密钥、背景图） |
+| `NACRE_MODE` | `bare` | 显示用：`docker` / `fnos` / `bare` |
+| `NACRE_LOCAL_HOST` | `127.0.0.1` | 「本地会话」的目标主机 |
+| `NACRE_LOCAL_PORT` | `22` | 「本地会话」的默认端口 |
+| `NACRE_PASSWORD_FILE` | 空 | 一次性密码文件，读取后自动删除（安装向导用） |
+
+数据目录结构：
+
+```
+data/
+├── nacre.json      # 访问密码哈希、服务器列表、设置
+├── secret.key      # 凭据加密密钥（32 字节，0600）
+├── cookie.key      # 会话 Cookie 签名密钥
+├── bg/             # 自定义终端背景
+└── ...             # SSH 会话只在内存中，不落盘
+```
+
+## 安全说明
+
+- 单用户单密码。密码用 **bcrypt (cost 12)** 存储；登录失败 8 次后锁定 5 分钟。
+- Cookie 为 HMAC 签名，修改密码会使所有已签发 Cookie 立即失效。
+- 服务器密码 / 私钥用 **AES-256-GCM** 加密后写入 `nacre.json`；密钥在 `secret.key`。
+  —— 能同时读到这两个文件的人也能解密，请限制数据目录权限。
+- **主机指纹未做固定校验**（首次连接即信任）。这是为了容器升级、NAS 重装后不中断使用而做的取舍；在不可信网络里请自行评估风险。
+- 不要把端口直接暴露到公网。需要外网访问时，请放在 HTTPS 反向代理之后，并加一层访问控制。
+- 终端与 SFTP 的权限等同于你登录的那台服务器上的账号权限。
+
+## 开发
+
+```bash
+# 本机跑，数据写到 ./data
+make dev
+
+# 只构建二进制
+make build
+
+# 构建 Docker 镜像（国内可加 --build-arg GOPROXY=https://goproxy.cn,direct）
+docker build -t nacre:latest .
+```
+
+前端没有构建步骤：`web/static/` 直接 `go:embed` 进二进制，改完 CSS/JS 重新 `go build` 即可。
+
+```
+cmd/nacre/          入口
+internal/config/    环境变量
+internal/store/     JSON 持久化 + AES-GCM
+internal/auth/      Cookie 签名
+internal/sshx/      SSH 会话管理、PTY、SFTP、指标采样
+internal/api/       HTTP / WebSocket 接口
+web/static/         原生前端（xterm.js 已内置）
+fpk/                fnOS 打包模板
+```
+
+## 接口速览
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| `GET` | `/api/state` | 初始化状态 |
+| `POST` | `/api/setup` | 首次设置密码 |
+| `POST` | `/api/auth/login` | 登录 |
+| `GET/POST` | `/api/connections` | 服务器列表 / 新建 |
+| `PUT/DELETE` | `/api/connections/{id}` | 修改 / 删除 |
+| `POST` | `/api/connections/test` | 测试草稿连接 |
+| `POST` | `/api/sessions` | 创建（或复用）会话 |
+| `GET` | `/api/ws?id=` | 终端 + 监控 WebSocket |
+| `GET` | `/api/files/list` | SFTP 列目录 |
+| `POST` | `/api/files/upload` | 上传 |
+| `GET` | `/api/files/download` | 下载 |
+
+## Roadmap
+
+- [ ] known_hosts 指纹固定与变更告警
+- [ ] 端口转发（本地 / 远程）
+- [ ] 会话分屏
+- [ ] 服务器分组与搜索
+
+## License
+
+[MIT](LICENSE) © losfer
+
+随附的 xterm.js、xterm-addon-fit 与 Go 依赖各自保留原许可，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

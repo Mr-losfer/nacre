@@ -1,0 +1,91 @@
+#!/bin/bash
+# Nacre lifecycle: start | stop | status
+set -u
+
+APPNAME="Nacre"
+PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
+PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
+APPDEST="${TRIM_APPDEST:-/var/apps/$APPNAME/target}"
+BIN="$APPDEST/bin/nacre"
+PID_FILE="$PKG_VAR/nacre.pid"
+LOG_FILE="$PKG_VAR/nacre.log"
+DATA_DIR="$PKG_VAR/data"
+PORT=8420
+
+if [ -r "$PKG_ETC/nacre.conf" ]; then
+  # shellcheck disable=SC1090
+  . "$PKG_ETC/nacre.conf"
+fi
+case "${PORT:-}" in
+  ''|*[!0-9]*) PORT=8420 ;;
+esac
+
+log() { [ -d "$PKG_VAR" ] && echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG_FILE"; }
+fail() { echo "$*" > "${TRIM_TEMP_LOGFILE:-/dev/null}"; log "ERROR: $*"; exit 1; }
+
+pid() { [ -f "$PID_FILE" ] && tr -cd '0-9' < "$PID_FILE"; }
+
+is_running() {
+  local p
+  p="$(pid)"
+  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+RUNAS=""
+if [ "$(id -u)" = "0" ] && [ -n "${TRIM_USERNAME:-}" ]; then
+  RUNAS="runuser -u $TRIM_USERNAME --"
+fi
+
+start_app() {
+  if is_running; then return 0; fi
+  [ -x "$BIN" ] || fail "找不到程序文件：$BIN"
+  mkdir -p "$DATA_DIR" || fail "无法创建数据目录"
+  if [ "$(id -u)" = "0" ] && [ -n "${TRIM_UID:-}" ]; then
+    chown -R "$TRIM_UID:${TRIM_GID:-$TRIM_UID}" "$PKG_VAR" 2>/dev/null || true
+  fi
+  log "starting on 0.0.0.0:$PORT"
+  $RUNAS env \
+    NACRE_DATA="$DATA_DIR" \
+    NACRE_ADDR="0.0.0.0:$PORT" \
+    NACRE_MODE=fnos \
+    NACRE_LOCAL_HOST=127.0.0.1 \
+    NACRE_LOCAL_PORT=22 \
+    NACRE_PASSWORD_FILE="$PKG_VAR/.provision" \
+    "$BIN" >> "$LOG_FILE" 2>&1 &
+  echo $! > "$PID_FILE"
+  sleep 1.5
+  if is_running; then
+    log "started pid $(cat "$PID_FILE")"
+    return 0
+  fi
+  rm -f "$PID_FILE"
+  fail "Nacre 启动失败，请查看日志：$LOG_FILE"
+}
+
+stop_app() {
+  local p i
+  p="$(pid)"
+  if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then
+    rm -f "$PID_FILE"
+    return 0
+  fi
+  log "stopping pid $p"
+  kill -TERM "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null
+  i=0
+  while kill -0 "$p" 2>/dev/null && [ "$i" -lt 15 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if kill -0 "$p" 2>/dev/null; then
+    kill -KILL "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null
+  fi
+  rm -f "$PID_FILE"
+  return 0
+}
+
+case "${1:-}" in
+  start) start_app ;;
+  stop) stop_app ;;
+  status) if is_running; then exit 0; else exit 3; fi ;;
+  *) echo "用法: $0 {start|stop|status}" > "${TRIM_TEMP_LOGFILE:-/dev/null}"; exit 1 ;;
+esac

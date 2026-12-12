@@ -1,0 +1,6 @@
+#!/bin/bash
+# Applied when the user edits port / password from App Center.
+set -u
+APPHOME="$(cd "$(dirname "$0")/.." && pwd)"
+[ -x "$APPHOME/cmd/main" ] && "$APPHOME/cmd/main" stop
+exit 0

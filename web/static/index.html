@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0c0d0c">
+<title>Nacre · SSH 工作台</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="ambient" id="ambient" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 20.5c-4.8 0-7.8-3.3-7.8-7.7 0-3.9 3.5-8.3 7.8-10.8 4.3 2.5 7.8 6.9 7.8 10.8 0 4.4-3 7.7-7.8 7.7Z"/>
+    <path d="M12 20.5V3.6"/><path d="M12 20.5c-2.1-4-2.1-8.7 0-12.7"/><path d="M12 20.5c2.1-4 2.1-8.7 0-12.7"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2.5 19.5h19"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.6 12h16.8M12 3.5c2.6 2.4 4 5.4 4 8.5s-1.4 6.1-4 8.5c-2.6-2.4-4-5.4-4-8.5s1.4-6.1 4-8.5Z"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="6.5" rx="1.6"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.6"/><path d="M7 7.2h.01M7 16.7h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 1 1 7 0v2.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15M9 6.5V4.8A1.3 1.3 0 0 1 10.3 3.5h3.4A1.3 1.3 0 0 1 15 4.8v1.7M6.5 6.5l.8 12.2a1.8 1.8 0 0 0 1.8 1.7h5.8a1.8 1.8 0 0 0 1.8-1.7l.8-12.2"/><path d="M10.5 10.5v6M13.5 10.5v6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m0 0 4-4m-4 4-4-4"/><path d="M4.5 16.5v2A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5v-11m0 0 4 4m-4-4-4 4"/><path d="M4.5 16.5v2A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 7.2A2 2 0 0 1 5.5 5.2h3.2l1.8 2.2h8A2 2 0 0 1 20.5 9.4v7.4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.5 3.5h7l4.5 4.5v12a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1v-15.5a1 1 0 0 1 1-1Z"/><path d="M13.5 3.5V8h4.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 6.2"/><path d="M20 5v6.5h-6.5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M7.2 6.2a7.5 7.5 0 1 0 9.6 0"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4.5"/><path d="M4 19.5h16"/><path d="m7.5 14 3.2-4.2 2.8 2.4 4-5.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L8 20H4v-4Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4.5 17.5 5-4.5 3.5 3 3-2.5 4 3.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12m0 0-5-5m5 5-5 5"/></symbol>
+</svg>
+
+<div class="boot" id="boot">
+  <div class="boot-mark"><svg><use href="#i-logo"/></svg></div>
+</div>
+
+<!-- ============ AUTH ============ -->
+<section class="auth" id="auth" hidden>
+  <div class="auth-card">
+    <div class="auth-mark"><svg><use href="#i-logo"/></svg></div>
+    <p class="eyebrow" id="authEyebrow">SELF-HOSTED</p>
+    <h1 class="display" id="authTitle">Nacre</h1>
+    <p class="auth-sub" id="authSub">输入访问密码继续</p>
+    <form id="authForm" autocomplete="on">
+      <label class="field">
+        <span class="field-label" id="authLabel1">访问密码</span>
+        <input type="password" id="authPass" name="password" autocomplete="current-password" placeholder="••••••••" required>
+      </label>
+      <label class="field" id="authConfirmWrap" hidden>
+        <span class="field-label">确认密码</span>
+        <input type="password" id="authPass2" placeholder="再次输入" autocomplete="new-password">
+      </label>
+      <button class="btn primary block" id="authSubmit" type="submit">进入工作台</button>
+      <p class="form-error" id="authError" role="alert"></p>
+    </form>
+    <p class="auth-foot"><span id="authMode">Nacre</span> · 数据仅保存在本机</p>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<div class="shell" id="app" hidden>
+  <aside class="rail" id="rail">
+    <header class="brand">
+      <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
+      <span class="brand-word">Nacre</span>
+      <span class="brand-dot" id="brandDot" title="服务运行中"></span>
+      <button class="icon-btn rail-close" id="railClose" aria-label="关闭菜单"><svg><use href="#i-close"/></svg></button>
+    </header>
+
+    <button class="new-session" id="newSessionBtn">
+      <svg class="ic"><use href="#i-plus"/></svg>
+      <span>新建会话</span>
+      <kbd>N</kbd>
+    </button>
+
+    <div class="rail-scroll">
+      <section class="rail-group" id="liveGroup" hidden>
+        <div class="rail-head"><h2>进行中</h2><span class="count" id="liveCount">0</span></div>
+        <div class="rail-list" id="liveList"></div>
+      </section>
+
+      <section class="rail-group">
+        <div class="rail-head"><h2>服务器</h2><span class="count" id="connCount">0</span></div>
+        <div class="rail-list" id="connList"></div>
+        <button class="rail-add" id="railAdd"><svg class="ic"><use href="#i-plus"/></svg>添加服务器</button>
+      </section>
+    </div>
+
+    <footer class="rail-foot">
+      <button class="rail-action" id="settingsBtn"><svg class="ic"><use href="#i-settings"/></svg><span>设置</span></button>
+      <button class="rail-action" id="lockBtn"><svg class="ic"><use href="#i-lock"/></svg><span>锁定</span></button>
+      <div class="rail-meta"><span class="live-dot"></span><span id="railHost">—</span></div>
+    </footer>
+  </aside>
+
+  <main class="stage" id="stage">
+    <!-- HOME -->
+    <section class="home" id="homeView">
+      <div class="mobile-top">
+        <button class="icon-btn" id="menuBtn" aria-label="菜单"><svg><use href="#i-menu"/></svg></button>
+        <span class="brand-word">Nacre</span>
+        <span class="dot live"></span>
+      </div>
+      <div class="home-inner">
+        <header class="home-head">
+          <p class="eyebrow">WORKSPACE</p>
+          <h1 class="display">从这台机器，<br>或另一台。</h1>
+          <p class="lede">本地直连，或保存一台远程服务器。<br class="br-desk">会话在后台保持，随时回来。</p>
+        </header>
+
+        <div class="entry-grid">
+          <button class="entry" id="localCard">
+            <span class="entry-art"><svg><use href="#i-laptop"/></svg></span>
+            <span class="entry-body">
+              <span class="entry-kicker">LOCAL</span>
+              <span class="entry-title">本地会话</span>
+              <span class="entry-desc">在这台主机上直接打开 Shell</span>
+            </span>
+            <span class="entry-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </button>
+
+          <button class="entry" id="remoteCard">
+            <span class="entry-art"><svg><use href="#i-globe"/></svg></span>
+            <span class="entry-body">
+              <span class="entry-kicker">REMOTE</span>
+              <span class="entry-title">远程会话</span>
+              <span class="entry-desc">通过 SSH 连接另一台服务器</span>
+            </span>
+            <span class="entry-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </button>
+        </div>
+
+        <section class="servers">
+          <div class="section-head">
+            <h2>服务器</h2>
+            <button class="text-btn" id="addServerBtn"><svg class="ic"><use href="#i-plus"/></svg>添加</button>
+          </div>
+          <div class="server-grid" id="serverGrid"></div>
+          <p class="empty-hint" id="serverEmpty" hidden>还没有保存的服务器。添加一次，之后一键进入。</p>
+        </section>
+
+        <footer class="home-foot">
+          <span class="mono" id="homeVersion">Nacre</span>
+          <span class="sep"></span>
+          <span id="homeHost">—</span>
+        </footer>
+      </div>
+    </section>
+
+    <!-- TERMINAL -->
+    <section class="workspace" id="termView" hidden>
+      <header class="topbar">
+        <button class="icon-btn" id="backBtn" aria-label="返回"><svg><use href="#i-back"/></svg></button>
+        <div class="tb-title">
+          <span class="tb-name" id="tbName">会话</span>
+          <span class="tb-host mono" id="tbHost"></span>
+        </div>
+        <div class="tb-status" id="tbStatusWrap">
+          <span class="dot" id="tbDot"></span>
+          <span id="tbStatus">连接中</span>
+          <span class="tb-uptime mono" id="tbUptime"></span>
+        </div>
+        <div class="tb-actions">
+          <button class="chip" id="copyBtn"><svg class="ic"><use href="#i-copy"/></svg><span>复制</span></button>
+          <button class="chip" id="clearBtn"><span>清屏</span></button>
+          <button class="chip icon-only" id="panelBtn" aria-label="面板"><svg class="ic"><use href="#i-chart"/></svg></button>
+          <button class="icon-btn danger" id="closeSessionBtn" aria-label="断开"><svg><use href="#i-power"/></svg></button>
+        </div>
+      </header>
+
+      <div class="stage-body" id="stageBody">
+        <div class="term-col">
+          <div class="term-surface" id="termSurface">
+            <div class="term-mount" id="terminal"></div>
+            <div class="term-overlay" id="termOverlay" hidden>
+              <div class="term-overlay-inner">
+                <p id="overlayText">会话已断开</p>
+                <button class="btn" id="overlayAction">重新连接</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mobile-keys" id="mobileKeys">
+            <button data-k="esc">esc</button>
+            <button data-k="tab">tab</button>
+            <button data-k="ctrl" class="toggle">ctrl</button>
+            <button data-k="left">←</button>
+            <button data-k="up">↑</button>
+            <button data-k="down">↓</button>
+            <button data-k="right">→</button>
+            <button data-k="pipe">|</button>
+            <button data-k="tilde">~</button>
+            <button data-k="slash">/</button>
+            <button data-k="dash">-</button>
+            <button data-k="c" class="danger">^C</button>
+          </div>
+
+          <div class="statusline mono">
+            <span id="slUser">—</span>
+            <span class="sl-sep">·</span>
+            <span>UTF-8</span>
+            <span class="sl-sep">·</span>
+            <span id="slSize">—</span>
+            <span class="sl-grow"></span>
+            <span id="slTtl">保持 24h</span>
+          </div>
+        </div>
+
+        <aside class="panel" id="panel">
+          <div class="panel-tabs" role="tablist">
+            <button class="ptab active" data-tab="files" role="tab">文件</button>
+            <button class="ptab" data-tab="monitor" role="tab">监控</button>
+            <button class="ptab" data-tab="info" role="tab">信息</button>
+            <button class="icon-btn panel-close" id="panelClose" aria-label="收起"><svg><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="panel-pane" data-pane="files">
+            <div class="files-bar">
+              <button class="icon-btn sm" id="filesUp" title="上一级"><svg style="transform:rotate(180deg)"><use href="#i-chevron"/></svg></button>
+              <div class="path mono" id="filesPath">/</div>
+              <button class="icon-btn sm" id="filesRefresh" title="刷新"><svg><use href="#i-refresh"/></svg></button>
+              <button class="icon-btn sm" id="filesUpload" title="上传"><svg><use href="#i-upload"/></svg></button>
+              <button class="icon-btn sm" id="filesMkdir" title="新建文件夹"><svg><use href="#i-folder"/></svg></button>
+            </div>
+            <div class="files-tree" id="filesTree"></div>
+            <div class="files-empty" id="filesEmpty" hidden>空目录</div>
+            <div class="files-drop" id="filesDrop"><span>松开以上传到当前目录</span></div>
+          </div>
+
+          <div class="panel-pane" data-pane="monitor" hidden>
+            <div class="monitor">
+              <div class="stat-cpu">
+                <div class="stat-head"><span>CPU</span><span class="mono" id="cpuVal">—</span></div>
+                <canvas id="cpuChart" height="64"></canvas>
+                <div class="stat-foot mono" id="cpuFoot">—</div>
+              </div>
+              <div class="stat-grid">
+                <div class="stat-cell"><span class="k">内存</span><span class="v mono" id="memVal">—</span><span class="sub mono" id="memSub">—</span></div>
+                <div class="stat-cell"><span class="k">负载</span><span class="v mono" id="loadVal">—</span><span class="sub mono" id="loadSub">—</span></div>
+                <div class="stat-cell"><span class="k">下行</span><span class="v mono" id="rxVal">—</span><span class="sub mono" id="rxSub">—</span></div>
+                <div class="stat-cell"><span class="k">上行</span><span class="v mono" id="txVal">—</span><span class="sub mono" id="txSub">—</span></div>
+              </div>
+              <div class="disks">
+                <div class="mini-head"><span>磁盘</span><span class="mono" id="diskCount">0</span></div>
+                <div id="diskList"></div>
+              </div>
+              <div class="mono monitor-ts" id="monitorTs">等待采样…</div>
+            </div>
+          </div>
+
+          <div class="panel-pane" data-pane="info" hidden>
+            <div class="info-list" id="infoList"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- ============ CONNECTION MODAL ============ -->
+<div class="modal" id="connModal" hidden role="dialog" aria-modal="true" aria-labelledby="connTitle">
+  <form class="modal-card" id="connForm">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow" id="connEyebrow">NEW SERVER</p>
+        <h2 class="modal-title" id="connTitle">添加服务器</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close="connModal" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+    </header>
+
+    <div class="modal-body">
+      <div class="row two">
+        <label class="field"><span class="field-label">名称</span><input id="fName" placeholder="生产机 / NAS" required></label>
+        <label class="field"><span class="field-label">备注</span><input id="fNote" placeholder="可选"></label>
+      </div>
+      <div class="row host-row">
+        <label class="field grow"><span class="field-label">主机</span><input id="fHost" placeholder="192.168.1.10 或 host.example.com" autocapitalize="off" required></label>
+        <label class="field port"><span class="field-label">端口</span><input id="fPort" type="number" value="22" min="1" max="65535"></label>
+      </div>
+      <label class="field"><span class="field-label">用户名</span><input id="fUser" placeholder="root" autocapitalize="off" required></label>
+
+      <div class="field">
+        <span class="field-label">认证方式</span>
+        <div class="segment full" id="authSegment">
+          <button type="button" class="seg active" data-auth="password">密码</button>
+          <button type="button" class="seg" data-auth="key">私钥</button>
+        </div>
+      </div>
+
+      <label class="field" id="passField"><span class="field-label">密码</span><input id="fPass" type="password" placeholder="留空则沿用已保存的密码" autocomplete="new-password"></label>
+
+      <div id="keyFields" hidden>
+        <label class="field"><span class="field-label">私钥内容</span><textarea id="fKey" rows="5" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" spellcheck="false"></textarea></label>
+        <label class="field"><span class="field-label">私钥口令</span><input id="fPassphrase" type="password" placeholder="没有则留空"></label>
+      </div>
+
+      <div class="test-result" id="testResult" hidden></div>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn ghost" type="button" id="testBtn">测试连接</button>
+      <div class="foot-right">
+        <button class="btn ghost" type="button" data-close="connModal">取消</button>
+        <button class="btn" type="submit" id="saveOnlyBtn" data-mode="save">仅保存</button>
+        <button class="btn primary" type="submit" id="saveConnectBtn" data-mode="connect">保存并连接</button>
+      </div>
+    </footer>
+    <input type="hidden" id="fId">
+  </form>
+</div>
+
+<!-- ============ LOCAL SHEET ============ -->
+<div class="modal" id="localModal" hidden role="dialog" aria-modal="true" aria-labelledby="localTitle">
+  <form class="modal-card narrow" id="localForm">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow">LOCAL HOST</p>
+        <h2 class="modal-title" id="localTitle">连接本机</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close="localModal" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <div class="modal-body">
+      <p class="modal-note">通过本机 SSH 服务登录，凭据仅用于本次连接，不会保存。</p>
+      <div class="row two">
+        <label class="field"><span class="field-label">用户名</span><input id="lUser" value="root" autocapitalize="off"></label>
+        <label class="field"><span class="field-label">端口</span><input id="lPort" type="number" value="22" min="1" max="65535"></label>
+      </div>
+      <label class="field"><span class="field-label">密码</span><input id="lPass" type="password" placeholder="本机登录密码" autocomplete="current-password" required></label>
+      <div class="test-result" id="localResult" hidden></div>
+      <p class="hint mono" id="localHint">127.0.0.1:22</p>
+    </div>
+    <footer class="modal-foot">
+      <span></span>
+      <div class="foot-right">
+        <button class="btn ghost" type="button" data-close="localModal">取消</button>
+        <button class="btn primary" type="submit">连接</button>
+      </div>
+    </footer>
+  </form>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div class="drawer" id="settingsDrawer" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <header class="drawer-head">
+    <div>
+      <p class="eyebrow">PREFERENCES</p>
+      <h2 class="modal-title" id="setTitle">设置</h2>
+    </div>
+    <button class="icon-btn" data-close="settingsDrawer" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+  </header>
+
+  <div class="drawer-body">
+    <section class="set-group">
+      <h3>外观</h3>
+      <div class="set-row">
+        <div class="set-label"><span>主题</span><small>石墨为深色，纸白为浅色</small></div>
+        <div class="segment small" id="themeSeg">
+          <button data-theme="graphite" class="seg active">石墨</button>
+          <button data-theme="paper" class="seg">纸白</button>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-label"><span>终端背景</span><small>背景会衬在终端文字下方</small></div>
+        <div class="bg-grid" id="bgGrid"></div>
+        <div class="bg-upload">
+          <button class="btn ghost sm" id="bgUploadBtn"><svg class="ic"><use href="#i-image"/></svg>上传图片</button>
+          <button class="text-btn" id="bgClearBtn">移除</button>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-label between"><span>终端不透明度</span><span class="mono" id="opacityVal">86%</span></div>
+        <input type="range" id="opacityRange" min="30" max="100" step="1" value="86">
+      </div>
+
+      <div class="set-block">
+        <div class="set-label between"><span>背景模糊</span><span class="mono" id="blurVal">16px</span></div>
+        <input type="range" id="blurRange" min="0" max="40" step="1" value="16">
+      </div>
+
+      <div class="set-block">
+        <div class="set-label between"><span>背景强度</span><span class="mono" id="dimVal">60%</span></div>
+        <input type="range" id="dimRange" min="0" max="100" step="1" value="60">
+      </div>
+
+      <div class="set-row">
+        <div class="set-label"><span>字号</span></div>
+        <div class="stepper">
+          <button type="button" data-step="-1">−</button><span class="mono" id="fontVal">13</span><button type="button" data-step="1">+</button>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-label"><span>光标</span></div>
+        <select id="cursorSel" class="select">
+          <option value="bar">竖线</option>
+          <option value="block">方块</option>
+          <option value="underline">下划线</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h3>会话</h3>
+      <div class="set-row">
+        <div class="set-label"><span>保持时长</span><small>断开页面后会话仍保留</small></div>
+        <select id="ttlSel" class="select">
+          <option value="1">1 小时</option>
+          <option value="6">6 小时</option>
+          <option value="12">12 小时</option>
+          <option value="24">24 小时</option>
+          <option value="72">3 天</option>
+          <option value="168">7 天</option>
+          <option value="720">30 天</option>
+          <option value="custom">自定义…</option>
+        </select>
+      </div>
+      <div class="set-row" id="ttlCustomRow" hidden>
+        <div class="set-label"><span>自定义小时</span></div>
+        <input class="input sm" id="ttlCustom" type="number" min="1" max="8760" value="24">
+      </div>
+      <div class="set-row">
+        <div class="set-label"><span>保活间隔</span><small>防止 NAT 断开空闲连接</small></div>
+        <select id="keepaliveSel" class="select">
+          <option value="15">15 秒</option>
+          <option value="30">30 秒</option>
+          <option value="60">60 秒</option>
+        </select>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><span>回滚行数</span></div>
+        <select id="scrollbackSel" class="select">
+          <option value="2000">2,000</option>
+          <option value="5000">5,000</option>
+          <option value="10000">10,000</option>
+          <option value="50000">50,000</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h3>安全</h3>
+      <form id="pwdForm" class="pwd-form">
+        <label class="field"><span class="field-label">当前密码</span><input type="password" id="pwdCurrent" autocomplete="current-password" placeholder="••••••••"></label>
+        <label class="field"><span class="field-label">新密码</span><input type="password" id="pwdNext" autocomplete="new-password" placeholder="至少 6 位"></label>
+        <button class="btn ghost sm" type="submit">更新密码</button>
+        <p class="form-error" id="pwdError" role="alert"></p>
+      </form>
+    </section>
+
+    <section class="set-group about">
+      <h3>关于</h3>
+      <div class="about-row"><span>版本</span><span class="mono" id="aboutVersion">—</span></div>
+      <div class="about-row"><span>运行模式</span><span class="mono" id="aboutMode">—</span></div>
+      <p class="about-note">会话与凭据仅保存在本机。凭据使用 AES-256-GCM 加密后落盘。</p>
+    </section>
+  </div>
+</div>
+
+<!-- ============ EDITOR ============ -->
+<div class="modal" id="editorModal" hidden role="dialog" aria-modal="true">
+  <div class="modal-card wide editor-card">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow">EDIT</p>
+        <h2 class="modal-title mono" id="editorTitle">file</h2>
+      </div>
+      <button class="icon-btn" data-close="editorModal" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <div class="modal-body no-pad">
+      <textarea id="editorArea" spellcheck="false"></textarea>
+      <p class="editor-note" id="editorNote" hidden>文件较大，仅显示前 1MB。保存将覆盖原文件。</p>
+    </div>
+    <footer class="modal-foot">
+      <span class="mono muted" id="editorMeta"></span>
+      <div class="foot-right">
+        <button class="btn ghost" data-close="editorModal">取消</button>
+        <button class="btn primary" id="editorSave">保存</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ PROMPT ============ -->
+<div class="modal" id="promptModal" hidden role="dialog" aria-modal="true">
+  <form class="modal-card narrow" id="promptForm">
+    <header class="modal-head"><h2 class="modal-title" id="promptTitle">重命名</h2></header>
+    <div class="modal-body">
+      <input class="input" id="promptInput" autocomplete="off">
+      <p class="hint" id="promptHint"></p>
+    </div>
+    <footer class="modal-foot">
+      <span></span>
+      <div class="foot-right">
+        <button class="btn ghost" type="button" data-close="promptModal">取消</button>
+        <button class="btn primary" type="submit">确定</button>
+      </div>
+    </footer>
+  </form>
+</div>
+
+<!-- ============ CONFIRM ============ -->
+<div class="modal" id="confirmModal" hidden role="dialog" aria-modal="true">
+  <div class="modal-card narrow">
+    <header class="modal-head"><h2 class="modal-title" id="confirmTitle">确认</h2></header>
+    <div class="modal-body"><p id="confirmText" class="modal-note"></p></div>
+    <footer class="modal-foot">
+      <span></span>
+      <div class="foot-right">
+        <button class="btn ghost" data-close="confirmModal">取消</button>
+        <button class="btn danger" id="confirmOk">删除</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div class="ctx" id="ctxMenu" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<input type="file" id="uploadInput" multiple hidden>
+<input type="file" id="bgInput" accept="image/*" hidden>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/fit.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

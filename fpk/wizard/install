@@ -1,0 +1,41 @@
+[
+  {
+    "stepTitle": "服务设置",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "访问端口",
+        "initValue": "8420",
+        "helpText": "用于打开 Nacre 的端口，请不要与其他应用冲突。",
+        "rules": [
+          { "required": true, "message": "请填写访问端口" },
+          { "pattern": "^[0-9]+$", "message": "端口只能是数字" }
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_password",
+        "label": "访问密码",
+        "helpText": "打开 Nacre 时需要输入的密码，至少 6 位。",
+        "rules": [
+          { "required": true, "message": "请设置访问密码" },
+          { "min": 6, "message": "密码至少 6 位" }
+        ]
+      }
+    ]
+  },
+  {
+    "stepTitle": "开始使用",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "安装完成后，在应用中心打开 Nacre 即可使用。\n\n· 本地会话：直接登录本机 SSH\n· 远程会话：保存服务器后可一键进入\n· 会话默认保持 24 小时，可在设置中延长"
+      },
+      {
+        "type": "tips",
+        "helpText": "所有服务器凭据仅保存在本机，并使用 AES-256-GCM 加密后落盘。"
+      }
+    ]
+  }
+]

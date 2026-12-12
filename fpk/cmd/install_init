@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs before files are copied in place. Only prepares directories.
+set -u
+APPNAME="Nacre"
+PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
+PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
+mkdir -p "$PKG_ETC" "$PKG_VAR/data" "${TRIM_PKGTMP:-$PKG_VAR/tmp}" 2>/dev/null || true
+if [ "$(id -u)" = "0" ] && [ -n "${TRIM_UID:-}" ]; then
+  chown -R "$TRIM_UID:${TRIM_GID:-$TRIM_UID}" "$PKG_VAR" "$PKG_ETC" 2>/dev/null || true
+fi
+exit 0

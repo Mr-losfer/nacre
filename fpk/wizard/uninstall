@@ -1,0 +1,21 @@
+[
+  {
+    "stepTitle": "卸载选项",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_keep_data",
+        "label": "用户数据",
+        "initValue": "keep",
+        "options": [
+          { "label": "保留数据（推荐，重新安装后可继续使用）", "value": "keep" },
+          { "label": "清除全部数据（服务器、会话、设置、背景图）", "value": "purge" }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "选择「保留数据」时，服务器列表与设置会留在应用数据目录中；重新安装 Nacre 后即可恢复。"
+      }
+    ]
+  }
+]

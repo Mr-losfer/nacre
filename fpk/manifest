@@ -1,0 +1,22 @@
+appname=Nacre
+version=@@VERSION@@
+display_name=Nacre
+desc=Nacre 是一个轻量的 SSH 工作台：本地与远程会话、长连接保持、文件管理、实时监控。
+source=thirdparty
+platform=@@PLATFORM@@
+
+maintainer=losfer
+maintainer_url=https://github.com/Mr-losfer
+distributor=losfer
+distributor_url=https://github.com/Mr-losfer
+
+os_min_version=1.2.1200
+
+desktop_uidir=ui
+desktop_applaunchname=Nacre.Application
+
+ctl_stop=true
+checkport=true
+service_port=${wizard_port}
+
+changelog=首个版本：SSH 会话保持、文件树、服务器监控、明暗主题。
