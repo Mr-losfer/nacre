@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Mr-losfer/nacre/actions/workflows/ci.yml"><img alt="build" src="https://github.com/Mr-losfer/nacre/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Release" src="https://img.shields.io/github/v/release/Mr-losfer/nacre?color=e2a15f&label=release">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white">
   <img alt="fnOS" src="https://img.shields.io/badge/fnOS-FPK-e2a15f">
@@ -68,7 +70,7 @@ docker run -d --name nacre --restart unless-stopped \
 
 打开 `http://你的NAS地址:8420`，首次访问会要求设置访问密码。
 
-> 镜像尚未发布到 GHCR 时，先本地构建：`docker build -t nacre:latest .`，再把上面命令里的镜像名换成 `nacre:latest`。
+> 镜像在 [GHCR](https://github.com/Mr-losfer/nacre/pkgs/container/nacre) 上，amd64 / arm64 都有。想自己构建也行：`docker build -t nacre:latest .`，再把命令里的镜像名换掉。
 
 ### docker compose
 
@@ -110,6 +112,8 @@ make fpk-arm    # ARM64  → dist/nacre_1.0.0_arm.fpk
 - **卸载向导**：选择「保留数据」或「清除全部数据」
 
 安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。
+
+不想自己打包：到 [Releases](https://github.com/Mr-losfer/nacre/releases) 直接下载 `nacre_1.0.0_x86.fpk`（未签名，仅供测试）。
 
 > `fnpack` 存在时会调用官方打包命令；没有时会退化为未签名 tar 归档，仅供本地检查。上架或正式分发请用开发者证书签名，细节见 [docs/fnos.md](docs/fnos.md)。
 
