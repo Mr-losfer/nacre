@@ -147,6 +147,19 @@ openssl req -new -newkey rsa:2048 -nodes \
 
 没有证书或想跳过签名时：`make fpk NOSIGN=1`。`--nosign` 的包只适合本地安装测试，应用中心不接受。
 
+### CI 自动出包
+
+打 tag 时 `.github/workflows/ci.yml` 的 `release` job 会安装 fnpack 1.3.4，把仓库 Secrets 里的证书还原到 `certs/`，执行 `make fpk`，再将 `.fpk`、三个架构的二进制和 `checksums.txt` 一起挂到 Release。
+
+证书只存在 Secrets 里（base64），不落仓库：
+
+```bash
+gh secret set FPK_KEY_B64  < <(base64 -w0 certs/developer.key)
+gh secret set FPK_CERT_B64 < <(base64 -w0 certs/developer.crt)
+```
+
+没配置这两个 secret 时，CI 会打一条 warning 并跳过打包，二进制照常发布。换证书后重新执行上面两行即可，无需改 CI。
+
 ## 6. 排错
 
 | 现象 | 排查 |

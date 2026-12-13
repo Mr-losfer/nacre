@@ -118,7 +118,7 @@ make fpk-arm    # ARM64  → dist/cn.losfer.ssh_<version>_arm.fpk
 
 安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。应用中心里显示的名字是「SSH终端助手」，包名是 `cn.losfer.ssh`。
 
-fnOS 包不在 CI 里构建（需要开发者证书），请按上面的命令本地出包。
+打 tag 时 CI 会自动出包并挂到 Release（证书从 Actions Secrets 注入），也可以按上面的命令本地出包。Release 里的 `cn.losfer.ssh_<version>_x86.fpk` 已签名，可直接在应用中心安装。
 
 把 `developer.key` / `developer.crt` 放进 `certs/`（已在 `.gitignore` 里），`make fpk` 会自动用 `fnpack build --key … --cert …` 签名；没有证书时退回 `--nosign`。细节见 [docs/fnos.md](docs/fnos.md)。
 
