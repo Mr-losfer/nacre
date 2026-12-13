@@ -56,7 +56,8 @@ jobs:
             ghcr.io/${{ steps.meta.outputs.owner }}/nacre:latest
             ghcr.io/${{ steps.meta.outputs.owner }}/nacre:${{ steps.meta.outputs.version }}
 
-  # Plain binaries + checksums so the in-app updater can fetch and verify.
+  # Plain binaries + checksums so the in-app updater can fetch and verify,
+  # plus the signed fnOS package.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
@@ -76,17 +77,41 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
               go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
               -o "out/ls-ssh-linux-$arch" ./cmd/ls-ssh
-            # Older clients (1.x before the rename) still ask for nacre-*.
-            cp "out/ls-ssh-linux-$arch" "out/nacre-linux-$arch"
           done
-          cd out && sha256sum ls-ssh-linux-* nacre-linux-* > checksums.txt && cat checksums.txt
+          cd out && sha256sum ls-ssh-linux-* > checksums.txt && cat checksums.txt
+      # fnpack is the official fnOS packer; it is not on npm/apt, only on
+      # static2.fnnas.com. Pinned so a silent upstream change cannot break us.
+      - name: Install fnpack
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/fnpack https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
+          sudo install -m 0755 /tmp/fnpack /usr/local/bin/fnpack
+          fnpack --help | head -3
+      # The signing key never lives in the repo. It is injected from Actions
+      # secrets as base64; without the secrets the step is skipped so the
+      # release still ships the plain binaries.
+      - name: Build signed fnOS package
+        env:
+          FPK_KEY_B64: ${{ secrets.FPK_KEY_B64 }}
+          FPK_CERT_B64: ${{ secrets.FPK_CERT_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FPK_KEY_B64:-}" ] || [ -z "${FPK_CERT_B64:-}" ]; then
+            echo "::warning::未配置 FPK_KEY_B64 / FPK_CERT_B64，跳过 fpk 打包"
+            exit 0
+          fi
+          mkdir -p certs
+          printf '%s' "$FPK_KEY_B64" | base64 -d > certs/developer.key
+          printf '%s' "$FPK_CERT_B64" | base64 -d > certs/developer.crt
+          chmod 600 certs/developer.key
+          make fpk
+          cp dist/*.fpk out/
       - uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: false
           files: |
             out/ls-ssh-linux-amd64
             out/ls-ssh-linux-arm64
             out/ls-ssh-linux-arm
-            out/nacre-linux-amd64
-            out/nacre-linux-arm64
-            out/nacre-linux-arm
             out/checksums.txt
+            out/*.fpk
