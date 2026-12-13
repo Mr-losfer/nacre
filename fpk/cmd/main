@@ -1,20 +1,20 @@
 #!/bin/bash
-# Nacre lifecycle: start | stop | status
+# LS SSH lifecycle: start | stop | status
 set -u
 
-APPNAME="Nacre"
+APPNAME="cn.losfer.ssh"
 PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
 PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
 APPDEST="${TRIM_APPDEST:-/var/apps/$APPNAME/target}"
-BIN="$APPDEST/bin/nacre"
-PID_FILE="$PKG_VAR/nacre.pid"
-LOG_FILE="$PKG_VAR/nacre.log"
+BIN="$APPDEST/bin/ls-ssh"
+PID_FILE="$PKG_VAR/ls-ssh.pid"
+LOG_FILE="$PKG_VAR/ls-ssh.log"
 DATA_DIR="$PKG_VAR/data"
 PORT=8420
 
-if [ -r "$PKG_ETC/nacre.conf" ]; then
+if [ -r "$PKG_ETC/ls-ssh.conf" ]; then
   # shellcheck disable=SC1090
-  . "$PKG_ETC/nacre.conf"
+  . "$PKG_ETC/ls-ssh.conf"
 fi
 case "${PORT:-}" in
   ''|*[!0-9]*) PORT=8420 ;;
@@ -45,12 +45,12 @@ start_app() {
   fi
   log "starting on 0.0.0.0:$PORT"
   $RUNAS env \
-    NACRE_DATA="$DATA_DIR" \
-    NACRE_ADDR="0.0.0.0:$PORT" \
-    NACRE_MODE=fnos \
-    NACRE_LOCAL_HOST=127.0.0.1 \
-    NACRE_LOCAL_PORT=22 \
-    NACRE_PASSWORD_FILE="$PKG_VAR/.provision" \
+    LS_SSH_DATA="$DATA_DIR" \
+    LS_SSH_ADDR="0.0.0.0:$PORT" \
+    LS_SSH_MODE=fnos \
+    LS_SSH_LOCAL_HOST=127.0.0.1 \
+    LS_SSH_LOCAL_PORT=22 \
+    LS_SSH_PASSWORD_FILE="$PKG_VAR/.provision" \
     "$BIN" >> "$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
   sleep 1.5
@@ -59,7 +59,7 @@ start_app() {
     return 0
   fi
   rm -f "$PID_FILE"
-  fail "Nacre 启动失败，请查看日志：$LOG_FILE"
+  fail "LS SSH 启动失败，请查看日志：$LOG_FILE"
 }
 
 stop_app() {

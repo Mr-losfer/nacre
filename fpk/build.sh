@@ -30,13 +30,14 @@ sed -e "s/@@VERSION@@/$VERSION/g" -e "s/@@PLATFORM@@/$PLATFORM/g" "$WORK/manifes
 mv "$WORK/manifest.tmp" "$WORK/manifest"
 
 mkdir -p "$WORK/app/bin"
-echo "→ building nacre $VERSION for linux/$ARCH"
+echo "→ building ls-ssh $VERSION for linux/$ARCH"
 ( cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
   go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
-  -o "$WORK/app/bin/nacre" ./cmd/nacre )
-chmod +x "$WORK/app/bin/nacre" "$WORK"/cmd/*
+  -o "$WORK/app/bin/ls-ssh" ./cmd/ls-ssh )
+chmod +x "$WORK/app/bin/ls-ssh" "$WORK"/cmd/*
 
-FPK="$OUT/nacre_${VERSION}_${PLATFORM}.fpk"
+PKG_NAME="$(sed -n 's/^appname=//p' "$WORK/manifest" | head -1 | tr -d '[:space:]')"
+FPK="$OUT/${PKG_NAME:-ls-ssh}_${VERSION}_${PLATFORM}.fpk"
 CERT="${CERT:-$ROOT/certs/developer.crt}"
 KEY="${KEY:-$ROOT/certs/developer.key}"
 

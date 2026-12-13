@@ -1,7 +1,7 @@
-appname=Nacre
+appname=cn.losfer.ssh
 version=@@VERSION@@
-display_name=Nacre
-desc=Nacre 是一个轻量的 SSH 工作台：本地与远程会话、长连接保持、文件管理、实时监控。
+display_name=SSH终端助手
+desc=SSH终端助手是一个轻量的 SSH 工作台：本地与远程会话、长连接保持、文件管理、实时监控。
 source=thirdparty
 platform=@@PLATFORM@@
 
@@ -13,10 +13,10 @@ distributor_url=https://github.com/Mr-losfer
 os_min_version=1.2.1200
 
 desktop_uidir=ui
-desktop_applaunchname=Nacre.Application
+desktop_applaunchname=cn.losfer.ssh.Application
 
 ctl_stop=true
 checkport=true
 service_port=${wizard_port}
 
-changelog=1.1.0：在线代码编辑（语法高亮）、快捷命令库、AI 助手（OpenAI 兼容）、版本检测与一键更新、数据导入导出、手机端菜单修复。
+changelog=1.2.0：更名为 LS SSH，启用新图标；功能与 1.1.0 一致（在线编辑、命令库、AI 助手、一键更新、数据导入导出）。

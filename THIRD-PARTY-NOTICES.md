@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Nacre 自身以 MIT 许可发布（见 `LICENSE`）。以下组件随本项目一同分发，各自保留原许可。
+LS SSH 自身以 MIT 许可发布（见 `LICENSE`）。以下组件随本项目一同分发，各自保留原许可。
 
 ## 前端
 

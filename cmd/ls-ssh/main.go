@@ -1,4 +1,4 @@
-// Nacre — a quiet SSH workspace.
+// LS SSH — a quiet SSH workspace.
 package main
 
 import (
@@ -103,7 +103,7 @@ func main() {
 	}()
 
 	go func() {
-		log.Printf("Nacre %s 已启动 · http://%s", version, cfg.Addr)
+		log.Printf("LS SSH %s 已启动 · http://%s", version, cfg.Addr)
 		if !st.HasPassword() {
 			log.Printf("首次运行：请打开页面设置访问密码")
 		}

@@ -51,6 +51,8 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
           tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/ls-ssh:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/ls-ssh:${{ steps.meta.outputs.version }}
             ghcr.io/${{ steps.meta.outputs.owner }}/nacre:latest
             ghcr.io/${{ steps.meta.outputs.owner }}/nacre:${{ steps.meta.outputs.version }}
 
@@ -73,12 +75,17 @@ jobs:
           for arch in amd64 arm64 arm; do
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
               go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
-              -o "out/nacre-linux-$arch" ./cmd/nacre
+              -o "out/ls-ssh-linux-$arch" ./cmd/ls-ssh
+            # Older clients (1.x before the rename) still ask for nacre-*.
+            cp "out/ls-ssh-linux-$arch" "out/nacre-linux-$arch"
           done
-          cd out && sha256sum nacre-linux-* > checksums.txt && cat checksums.txt
+          cd out && sha256sum ls-ssh-linux-* nacre-linux-* > checksums.txt && cat checksums.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
+            out/ls-ssh-linux-amd64
+            out/ls-ssh-linux-arm64
+            out/ls-ssh-linux-arm
             out/nacre-linux-amd64
             out/nacre-linux-arm64
             out/nacre-linux-arm

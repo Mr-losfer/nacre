@@ -1,7 +1,7 @@
 {
   ".url": {
-    "Nacre.Application": {
-      "title": "Nacre",
+    "cn.losfer.ssh.Application": {
+      "title": "SSH终端助手",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "http",

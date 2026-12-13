@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.svg" width="88" height="88" alt="Nacre">
+  <img src="assets/icon.png" width="88" height="88" alt="LS SSH">
 </p>
 
-<h1 align="center">Nacre</h1>
+<h1 align="center">LS SSH</h1>
 
 <p align="center">
   一个安静的 SSH 工作台。Go 单二进制，Docker 与飞牛 fnOS 原生安装包双形态。
@@ -21,13 +21,13 @@
 
 ## 它是什么
 
-Nacre 把「临时开个 SSH」变成一件安静的事：本地与远程两个入口、会话在后台活 24 小时、右侧直接看文件和 CPU、终端可以衬一张半透明背景。
+LS SSH 把「临时开个 SSH」变成一件安静的事：本地与远程两个入口、会话在后台活 24 小时、右侧直接看文件和 CPU、终端可以衬一张半透明背景。
 
 没有多用户、没有云同步、没有账号体系。所有数据留在你自己的机器上。
 
 ```
 ┌──────────────┬────────────────────────────────────┬──────────────┐
-│  Nacre       │  测试机  root@10.0.0.8  已连接 12m │  文件  监控  │
+│  LS SSH       │  测试机  root@10.0.0.8  已连接 12m │  文件  监控  │
 │              ├────────────────────────────────────┤              │
 │  ＋ 新建会话  │                                    │  /vol1       │
 │              │  root@nas:~$ uptime                │  ├ apps      │
@@ -65,17 +65,17 @@ Nacre 把「临时开个 SSH」变成一件安静的事：本地与远程两个�
 ## 一键启动（Docker）
 
 ```bash
-docker run -d --name nacre --restart unless-stopped \
+docker run -d --name ls-ssh --restart unless-stopped \
   -p 8420:8420 \
-  -v nacre-data:/data \
+  -v ls-ssh-data:/data \
   --add-host host.docker.internal:host-gateway \
-  -e NACRE_LOCAL_HOST=host.docker.internal \
-  ghcr.io/mr-losfer/nacre:latest
+  -e LS_SSH_LOCAL_HOST=host.docker.internal \
+  ghcr.io/mr-losfer/ls-ssh:latest
 ```
 
 打开 `http://你的NAS地址:8420`，首次访问会要求设置访问密码。
 
-> 镜像在 [GHCR](https://github.com/Mr-losfer/nacre/pkgs/container/nacre) 上，amd64 / arm64 都有。想自己构建也行：`docker build -t nacre:latest .`，再把命令里的镜像名换掉。
+> 镜像在 [GHCR](https://github.com/Mr-losfer/nacre/pkgs/container/ls-ssh) 上，amd64 / arm64 都有。想自己构建也行：`docker build -t ls-ssh:latest .`，再把命令里的镜像名换掉。
 
 ### docker compose
 
@@ -90,24 +90,24 @@ docker compose up -d --build
 ### 想用 bind mount 保存数据
 
 ```bash
-mkdir -p ./nacre-data && sudo chown -R 10001:10001 ./nacre-data
-docker run -d --name nacre -p 8420:8420 \
-  -v "$PWD/nacre-data:/data" \
+mkdir -p ./ls-ssh-data && sudo chown -R 10001:10001 ./ls-ssh-data
+docker run -d --name ls-ssh -p 8420:8420 \
+  -v "$PWD/ls-ssh-data:/data" \
   --add-host host.docker.internal:host-gateway \
-  -e NACRE_LOCAL_HOST=host.docker.internal \
-  ghcr.io/mr-losfer/nacre:latest
+  -e LS_SSH_LOCAL_HOST=host.docker.internal \
+  ghcr.io/mr-losfer/ls-ssh:latest
 ```
 
 容器以 UID `10001` 运行，目录属主不对会写不进去。
 
 ## 飞牛 fnOS 原生安装
 
-Nacre 是单二进制应用，不需要在 fnOS 里再套一层 Docker。
+LS SSH 是单二进制应用，不需要在 fnOS 里再套一层 Docker。
 
 ```bash
 # 需要 Go 1.21+
-make fpk        # x86_64 → dist/nacre_<version>_x86.fpk
-make fpk-arm    # ARM64  → dist/nacre_<version>_arm.fpk
+make fpk        # x86_64 → dist/cn.losfer.ssh_<version>_x86.fpk
+make fpk-arm    # ARM64  → dist/cn.losfer.ssh_<version>_arm.fpk
 ```
 
 安装包内已经包含：`manifest`、图标、`config/privilege`、桌面入口 `app/ui/config`、九个生命周期脚本，以及三份向导：
@@ -116,7 +116,7 @@ make fpk-arm    # ARM64  → dist/nacre_<version>_arm.fpk
 - **配置向导**：应用中心里改端口、重置密码（密码留空则不修改）
 - **卸载向导**：选择「保留数据」或「清除全部数据」
 
-安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。
+安装：应用中心 → 手动安装 → 选择 `.fpk` → 按向导填写即可。应用中心里显示的名字是「SSH终端助手」，包名是 `cn.losfer.ssh`。
 
 fnOS 包不在 CI 里构建（需要开发者证书），请按上面的命令本地出包。
 
@@ -140,23 +140,37 @@ fnOS 下「本地会话」连接 `127.0.0.1:22`，即飞牛本机；需要在系
 
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `NACRE_ADDR` | `0.0.0.0:8420` | 监听地址 |
-| `NACRE_DATA` | `/data` | 数据目录（配置、密钥、背景图） |
-| `NACRE_MODE` | `bare` | 显示用：`docker` / `fnos` / `bare` |
-| `NACRE_LOCAL_HOST` | `127.0.0.1` | 「本地会话」的目标主机 |
-| `NACRE_LOCAL_PORT` | `22` | 「本地会话」的默认端口 |
-| `NACRE_PASSWORD_FILE` | 空 | 一次性密码文件，读取后自动删除（安装向导用） |
+| `LS_SSH_ADDR` | `0.0.0.0:8420` | 监听地址 |
+| `LS_SSH_DATA` | `/data` | 数据目录（配置、密钥、背景图） |
+| `LS_SSH_MODE` | `bare` | 显示用：`docker` / `fnos` / `bare` |
+| `LS_SSH_LOCAL_HOST` | `127.0.0.1` | 「本地会话」的目标主机 |
+| `LS_SSH_LOCAL_PORT` | `22` | 「本地会话」的默认端口 |
+| `LS_SSH_PASSWORD_FILE` | 空 | 一次性密码文件，读取后自动删除（安装向导用） |
 
 数据目录结构：
 
 ```
 data/
-├── nacre.json      # 访问密码哈希、服务器列表、设置
+├── ls-ssh.json      # 访问密码哈希、服务器列表、设置
 ├── secret.key      # 凭据加密密钥（32 字节，0600）
 ├── cookie.key      # 会话 Cookie 签名密钥
 ├── bg/             # 自定义终端背景
 └── ...             # SSH 会话只在内存中，不落盘
 ```
+
+## 从 Nacre 升级到 LS SSH
+
+改名只影响应用名、镜像名和包名，数据格式没变：
+
+- **Docker**：镜像改成 `ghcr.io/mr-losfer/ls-ssh`，旧的 `ghcr.io/mr-losfer/nacre` 仍会继续构建，不想改配置可以继续用。`docker-compose.yml` 里的卷固定为 `nacre-data`，数据不会丢。换新容器前先清掉旧名字：
+
+  ```bash
+  docker rm -f nacre
+  docker compose pull && docker compose up -d
+  ```
+
+- **fnOS**：`appname` 从 `Nacre` 变成 `LS-SSH`，系统会当成另一个应用。请先卸载旧包并选「保留数据」，重新安装后在旧目录 `/var/apps/Nacre/var/data` 里把 `ls-ssh.json`、`secret.key`、`cookie.key`、`bg/` 复制到 `/var/apps/LS-SSH/var/data`，再重启应用。或者更简单：旧版里「设置 → 数据 → 导出」，新版里导入。
+- 同一目录下若有旧的 `nacre.json`，启动时会自动改名为 `ls-ssh.json`。
 
 ## 更新
 
@@ -168,13 +182,13 @@ Docker 版启动 45 秒后检查一次，之后每 6 小时查一次 GitHub Rele
 
 fnOS 版只提示、不自动更新，请走应用中心，避免和包管理冲突。手动检查在「设置 → 更新」。
 
-热更新依赖 Release 里的 `nacre-linux-{amd64,arm64,arm}` 与 `checksums.txt`，CI 在打 tag 时自动生成。
+热更新依赖 Release 里的 `ls-ssh-linux-{amd64,arm64,arm}` 与 `checksums.txt`，CI 在打 tag 时自动生成。
 
 ## 安全说明
 
 - 单用户单密码。密码用 **bcrypt (cost 12)** 存储；登录失败 8 次后锁定 5 分钟。
 - Cookie 为 HMAC 签名，修改密码会使所有已签发 Cookie 立即失效。
-- 服务器密码 / 私钥用 **AES-256-GCM** 加密后写入 `nacre.json`；密钥在 `secret.key`。
+- 服务器密码 / 私钥用 **AES-256-GCM** 加密后写入 `ls-ssh.json`；密钥在 `secret.key`。
   —— 能同时读到这两个文件的人也能解密，请限制数据目录权限。
 - **主机指纹未做固定校验**（首次连接即信任）。这是为了容器升级、NAS 重装后不中断使用而做的取舍；在不可信网络里请自行评估风险。
 - 不要把端口直接暴露到公网。需要外网访问时，请放在 HTTPS 反向代理之后，并加一层访问控制。
@@ -193,7 +207,7 @@ make dev
 make build
 
 # 构建 Docker 镜像（国内可加 --build-arg GOPROXY=https://goproxy.cn,direct）
-docker build -t nacre:latest .
+docker build -t ls-ssh:latest .
 ```
 
 前端没有构建步骤：`web/static/` 直接 `go:embed` 进二进制，改完 CSS/JS 重新 `go build` 即可。
@@ -215,7 +229,7 @@ git tag v1.1.1 && git push origin v1.1.1
 ```
 
 ```
-cmd/nacre/          入口
+cmd/ls-ssh/          入口
 internal/config/    环境变量
 internal/store/     JSON 持久化 + AES-GCM
 internal/auth/      Cookie 签名

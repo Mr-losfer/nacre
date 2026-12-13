@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-APPNAME="Nacre"
+APPNAME="cn.losfer.ssh"
 PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
 PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
 APPDEST="${TRIM_APPDEST:-/var/apps/$APPNAME/target}"
@@ -11,7 +11,7 @@ if [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then PORT=8420; fi
 
 umask 077
 mkdir -p "$PKG_ETC" "$PKG_VAR/data"
-printf 'PORT=%s\n' "$PORT" > "$PKG_ETC/nacre.conf"
+printf 'PORT=%s\n' "$PORT" > "$PKG_ETC/ls-ssh.conf"
 
 if [ -n "${wizard_password:-}" ]; then
   printf '%s' "$wizard_password" > "$PKG_VAR/.provision"

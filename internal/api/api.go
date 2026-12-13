@@ -101,7 +101,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "登录状态已失效，请重新登录")
 		return
 	}
-	if r.Method != http.MethodGet && r.Header.Get("X-Nacre") == "" && r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+	if r.Method != http.MethodGet && r.Header.Get("X-LS-SSH") == "" && r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
 		// Cheap CSRF guard: cross-site forms cannot set custom headers.
 		if r.Header.Get("X-Requested-With") == "" && !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 			writeErr(w, http.StatusForbidden, "缺少请求标识")

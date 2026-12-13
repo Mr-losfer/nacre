@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const CookieName = "nacre_sid"
+const CookieName = "ls-ssh_sid"
 
 // Manager issues stateless, HMAC-signed session cookies. Keeping them stateless
 // means a container restart does not log the user out, while changing the access

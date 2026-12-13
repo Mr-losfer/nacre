@@ -179,7 +179,15 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, path: filepath.Join(dir, "nacre.json"), key: key}
+	s := &Store{dir: dir, path: filepath.Join(dir, "ls-ssh.json"), key: key}
+	// Installations from before the rename keep everything in nacre.json.
+	// Move it over once so an in-place upgrade does not lose servers.
+	if _, err := os.Stat(s.path); errors.Is(err, os.ErrNotExist) {
+		legacy := filepath.Join(dir, "nacre.json")
+		if _, err := os.Stat(legacy); err == nil {
+			_ = os.Rename(legacy, s.path)
+		}
+	}
 	s.d = data{Version: 1, Settings: defaultSettings()}
 	b, err := os.ReadFile(s.path)
 	if err == nil {

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stops the service and, when the user asked for it, removes all saved data.
 set -u
+APPNAME="cn.losfer.ssh"
 APPHOME="$(cd "$(dirname "$0")/.." && pwd)"
 PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
 PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
@@ -8,6 +9,6 @@ PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
 [ -x "$APPHOME/cmd/main" ] && "$APPHOME/cmd/main" stop
 
 if [ "${wizard_keep_data:-keep}" = "purge" ]; then
-  rm -rf "${PKG_VAR:?}/data" "${PKG_VAR:?}/.provision" "${PKG_VAR:?}/nacre.log" "${PKG_ETC:?}/nacre.conf" 2>/dev/null || true
+  rm -rf "${PKG_VAR:?}/data" "${PKG_VAR:?}/.provision" "${PKG_VAR:?}/ls-ssh.log" "${PKG_ETC:?}/ls-ssh.conf" 2>/dev/null || true
 fi
 exit 0

@@ -17,9 +17,14 @@ type Config struct {
 	PublicURL string
 }
 
-func env(key, def string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
+// env returns the first non-empty value among keys, falling back to def.
+// LS_SSH_* is the current name; NACRE_* is still read so compose files and
+// scripts written before the rename keep working.
+func env(def string, keys ...string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
 	}
 	return def
 }
@@ -27,14 +32,14 @@ func env(key, def string) string {
 func Load(version string) Config {
 	c := Config{
 		Version:   version,
-		Addr:      env("NACRE_ADDR", "0.0.0.0:8420"),
-		DataDir:   env("NACRE_DATA", "/data"),
-		LocalHost: env("NACRE_LOCAL_HOST", "127.0.0.1"),
+		Addr:      env("0.0.0.0:8420", "LS_SSH_ADDR", "NACRE_ADDR"),
+		DataDir:   env("/data", "LS_SSH_DATA", "NACRE_DATA"),
+		LocalHost: env("127.0.0.1", "LS_SSH_LOCAL_HOST", "NACRE_LOCAL_HOST"),
 		LocalPort: 22,
-		Mode:      env("NACRE_MODE", "bare"),
-		PublicURL: env("NACRE_PUBLIC_URL", ""),
+		Mode:      env("bare", "LS_SSH_MODE", "NACRE_MODE"),
+		PublicURL: env("", "LS_SSH_PUBLIC_URL", "NACRE_PUBLIC_URL"),
 	}
-	if p, err := strconv.Atoi(env("NACRE_LOCAL_PORT", "22")); err == nil && p > 0 {
+	if p, err := strconv.Atoi(env("22", "LS_SSH_LOCAL_PORT", "NACRE_LOCAL_PORT")); err == nil && p > 0 {
 		c.LocalPort = p
 	}
 	if strings.HasPrefix(c.Addr, ":") {
@@ -55,7 +60,7 @@ func (c Config) Port() string {
 // It is read once at boot and the file is removed, so the plaintext never stays
 // on disk longer than necessary.
 func (c Config) ProvisionPassword() (string, bool) {
-	path := env("NACRE_PASSWORD_FILE", "")
+	path := env("", "LS_SSH_PASSWORD_FILE", "NACRE_PASSWORD_FILE")
 	if path == "" {
 		return "", false
 	}

@@ -76,7 +76,7 @@ func (c *Checker) Latest(ctx context.Context) (*Release, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "nacre-updater")
+	req.Header.Set("User-Agent", "ls-ssh-updater")
 	resp, err := c.Client.Do(req)
 	if err != nil {
 		return nil, err
@@ -107,12 +107,17 @@ func (c *Checker) Latest(ctx context.Context) (*Release, error) {
 	return out, nil
 }
 
-// AssetFor returns the release asset matching the running platform.
+// AssetFor returns the release asset matching the running platform. Releases
+// published before the rename only carry nacre-linux-* names, so those are
+// accepted as a fallback.
 func AssetFor(r *Release) *Asset {
 	want := BinaryName()
-	for i := range r.Assets {
-		if r.Assets[i].Name == want {
-			return &r.Assets[i]
+	legacy := strings.Replace(want, "ls-ssh-", "nacre-", 1)
+	for _, name := range []string{want, legacy} {
+		for i := range r.Assets {
+			if r.Assets[i].Name == name {
+				return &r.Assets[i]
+			}
 		}
 	}
 	return nil
@@ -121,13 +126,13 @@ func AssetFor(r *Release) *Asset {
 func BinaryName() string {
 	switch runtime.GOARCH {
 	case "arm64":
-		return "nacre-linux-arm64"
+		return "ls-ssh-linux-arm64"
 	case "arm":
-		return "nacre-linux-arm"
+		return "ls-ssh-linux-arm"
 	case "386":
-		return "nacre-linux-386"
+		return "ls-ssh-linux-386"
 	default:
-		return "nacre-linux-amd64"
+		return "ls-ssh-linux-amd64"
 	}
 }
 
@@ -174,7 +179,7 @@ func (c *Checker) Stage(ctx context.Context, dataDir string, r *Release) (string
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "nacre-updater")
+	req.Header.Set("User-Agent", "ls-ssh-updater")
 	resp, err := c.Client.Do(req)
 	if err != nil {
 		return "", err
@@ -193,7 +198,7 @@ func (c *Checker) Stage(ctx context.Context, dataDir string, r *Release) (string
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".nacre-*")
+	tmp, err := os.CreateTemp(dir, ".ls-ssh-*")
 	if err != nil {
 		return "", err
 	}
@@ -215,12 +220,12 @@ func (c *Checker) Stage(ctx context.Context, dataDir string, r *Release) (string
 		os.Remove(tmpName)
 		return "", err
 	}
-	dst := filepath.Join(dir, "nacre")
+	dst := filepath.Join(dir, "ls-ssh")
 	if err := os.Rename(tmpName, dst); err != nil {
 		os.Remove(tmpName)
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "nacre.version"), []byte(r.Version+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ls-ssh.version"), []byte(r.Version+"\n"), 0o600); err != nil {
 		return "", err
 	}
 	return dst, nil
@@ -260,21 +265,35 @@ func (c *Checker) fetchChecksum(ctx context.Context, r *Release, name string) (s
 }
 
 // Staged returns a previously downloaded binary when it is newer than current.
-func Staged(dataDir, current string) (path, version string, ok bool) {
+// A build from before the rename may have staged it as bin/nacre; that file is
+// adopted once under the new name.
+func Staged(dataDir, current string) (string, string, bool) {
 	dir := filepath.Join(dataDir, "bin")
-	path = filepath.Join(dir, "nacre")
-	raw, err := os.ReadFile(filepath.Join(dir, "nacre.version"))
-	if err != nil {
-		return "", "", false
+	type candidate struct{ bin, ver string }
+	for _, c := range []candidate{{"ls-ssh", "ls-ssh.version"}, {"nacre", "nacre.version"}} {
+		p := filepath.Join(dir, c.bin)
+		raw, err := os.ReadFile(filepath.Join(dir, c.ver))
+		if err != nil {
+			continue
+		}
+		v := strings.TrimSpace(string(raw))
+		if v == "" || Compare(v, current) <= 0 {
+			continue
+		}
+		st, err := os.Stat(p)
+		if err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
+			continue
+		}
+		if c.bin != "ls-ssh" {
+			np := filepath.Join(dir, "ls-ssh")
+			if os.Rename(p, np) == nil {
+				_ = os.WriteFile(filepath.Join(dir, "ls-ssh.version"), []byte(v+"\n"), 0o600)
+				p = np
+			}
+		}
+		return p, v, true
 	}
-	version = strings.TrimSpace(string(raw))
-	if version == "" || Compare(version, current) <= 0 {
-		return "", "", false
-	}
-	if st, err := os.Stat(path); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
-		return "", "", false
-	}
-	return path, version, true
+	return "", "", false
 }
 
 // Verify runs `binary --version` and checks the reported version. This keeps
@@ -287,7 +306,7 @@ func Verify(path, want string) error {
 		return err
 	}
 	got := strings.TrimSpace(string(out))
-	got = strings.TrimPrefix(got, "nacre ")
+	got = strings.TrimPrefix(got, "ls-ssh ")
 	if Compare(got, want) != 0 {
 		return fmt.Errorf("自检版本不符：%s", got)
 	}

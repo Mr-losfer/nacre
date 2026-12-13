@@ -3,19 +3,19 @@ VERSION ?= $(shell cat VERSION 2>/dev/null || echo 0.0.0)
 .PHONY: dev build run docker docker-run fpk fpk-arm clean version bump-patch bump-minor
 
 dev:
-	NACRE_DATA=./data NACRE_MODE=bare go run ./cmd/nacre
+	LS_SSH_DATA=./data LS_SSH_MODE=bare go run ./cmd/ls-ssh
 
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o dist/nacre ./cmd/nacre
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o dist/ls-ssh ./cmd/ls-ssh
 
 run: build
-	NACRE_DATA=./data NACRE_MODE=bare ./dist/nacre
+	LS_SSH_DATA=./data LS_SSH_MODE=bare ./dist/ls-ssh
 
 docker:
-	docker build --build-arg VERSION=$(VERSION) -t nacre:$(VERSION) -t nacre:latest .
+	docker build --build-arg VERSION=$(VERSION) -t ls-ssh:$(VERSION) -t ls-ssh:latest .
 
 docker-run:
-	docker run -d --name nacre --restart unless-stopped -p 8420:8420 -v nacre-data:/data nacre:latest
+	docker run -d --name ls-ssh --restart unless-stopped -p 8420:8420 -v ls-ssh-data:/data ls-ssh:latest
 
 fpk:
 	VERSION=$(VERSION) KEY="$(KEY)" CERT="$(CERT)" NOSIGN="$(NOSIGN)" bash fpk/build.sh

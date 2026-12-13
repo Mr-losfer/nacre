@@ -25,7 +25,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := s.st.Dir()
-	name := fmt.Sprintf("nacre-backup-%s.zip", time.Now().Format("20060102-1504"))
+	name := fmt.Sprintf("ls-ssh-backup-%s.zip", time.Now().Format("20060102-1504"))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Cache-Control", "no-store")
@@ -34,7 +34,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	defer zw.Close()
 
 	manifest := map[string]any{
-		"app":        "nacre",
+		"app":        "ls-ssh",
 		"version":    s.version,
 		"exportedAt": time.Now().Format(time.RFC3339),
 	}
@@ -42,7 +42,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	if err := addZipBytes(zw, "manifest.json", mb, 0o600); err != nil {
 		return
 	}
-	for _, n := range []string{"nacre.json", "secret.key"} {
+	for _, n := range []string{"ls-ssh.json", "secret.key"} {
 		if err := addZipFile(zw, n, filepath.Join(dir, n)); err != nil {
 			return
 		}
@@ -126,8 +126,12 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "备份内容包含非法路径")
 			return
 		}
+		// Backups made before the rename carry nacre.json.
+		if n == "nacre.json" {
+			n = "ls-ssh.json"
+		}
 		switch {
-		case n == "nacre.json", n == "secret.key", n == "manifest.json",
+		case n == "ls-ssh.json", n == "secret.key", n == "manifest.json",
 			strings.HasPrefix(n, "bg/") && !strings.HasSuffix(n, "/"):
 		default:
 			continue
@@ -150,14 +154,14 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		}
 		files[n] = b
 	}
-	cfgRaw, ok := files["nacre.json"]
+	cfgRaw, ok := files["ls-ssh.json"]
 	if !ok {
-		writeErr(w, http.StatusBadRequest, "备份里缺少 nacre.json")
+		writeErr(w, http.StatusBadRequest, "备份里缺少 ls-ssh.json")
 		return
 	}
 	var probe map[string]any
 	if err := json.Unmarshal(cfgRaw, &probe); err != nil {
-		writeErr(w, http.StatusBadRequest, "nacre.json 已损坏")
+		writeErr(w, http.StatusBadRequest, "ls-ssh.json 已损坏")
 		return
 	}
 
@@ -168,8 +172,8 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	// Keep one rolling copy of the previous config so a bad import is undoable
 	// by hand.
-	if old, err := os.ReadFile(filepath.Join(dir, "nacre.json")); err == nil {
-		_ = os.WriteFile(filepath.Join(dir, "nacre.json.bak"), old, 0o600)
+	if old, err := os.ReadFile(filepath.Join(dir, "ls-ssh.json")); err == nil {
+		_ = os.WriteFile(filepath.Join(dir, "ls-ssh.json.bak"), old, 0o600)
 	}
 	for n, b := range files {
 		if n == "manifest.json" {

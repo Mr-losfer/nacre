@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs before files are copied in place. Only prepares directories.
 set -u
-APPNAME="Nacre"
+APPNAME="cn.losfer.ssh"
 PKG_ETC="${TRIM_PKGETC:-/var/apps/$APPNAME/etc}"
 PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
 mkdir -p "$PKG_ETC" "$PKG_VAR/data" "${TRIM_PKGTMP:-$PKG_VAR/tmp}" 2>/dev/null || true

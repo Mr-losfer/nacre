@@ -1,19 +1,21 @@
 services:
-  nacre:
-    image: ghcr.io/mr-losfer/nacre:latest
+  ls-ssh:
+    image: ghcr.io/mr-losfer/ls-ssh:latest
     build: .
-    container_name: nacre
+    container_name: ls-ssh
     restart: unless-stopped
     ports:
       - "8420:8420"
     environment:
-      NACRE_MODE: docker
+      LS_SSH_MODE: docker
       # 允许「本地会话」连接到宿主机 SSH（Docker Desktop / Linux 均适用）
-      NACRE_LOCAL_HOST: host.docker.internal
+      LS_SSH_LOCAL_HOST: host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - nacre-data:/data
+      - ls-ssh-data:/data
 
 volumes:
-  nacre-data:
+  ls-ssh-data:
+    # 固定沿用改名前的卷名，升级后服务器列表与密码不会丢。
+    name: nacre-data

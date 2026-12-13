@@ -1,19 +1,19 @@
-# 在飞牛 fnOS 上打包与安装 Nacre
+# 在飞牛 fnOS 上打包与安装 LS SSH
 
-本文对应 [fnOS 开发者文档](https://developer.fnnas.com/llms-full.txt) 与 [fnpack CLI](https://developer.fnnas.com/docs/cli/fnpack/)。Nacre 使用原生二进制方式分发，不依赖 fnOS 的 Docker 项目。
+本文对应 [fnOS 开发者文档](https://developer.fnnas.com/llms-full.txt) 与 [fnpack CLI](https://developer.fnnas.com/docs/cli/fnpack/)。LS SSH 使用原生二进制方式分发，不依赖 fnOS 的 Docker 项目。
 
 ## 1. 构建
 
 ```bash
-make fpk        # amd64 → dist/nacre_<version>_x86.fpk
-make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
+make fpk        # amd64 → dist/cn.losfer.ssh_<version>_x86.fpk
+make fpk-arm    # arm64 → dist/cn.losfer.ssh_<version>_arm.fpk
 ```
 
 构建脚本做了这些事：
 
 1. 把 `fpk/` 模板复制到 `.build/fpk-<arch>/`
 2. 从 `assets/icon-*.png.b64` 还原图标（仓库不存二进制）
-3. 交叉编译静态二进制到 `app/bin/nacre`
+3. 交叉编译静态二进制到 `app/bin/ls-ssh`
 4. 替换 `manifest` 中的 `@@VERSION@@`、`@@PLATFORM@@`
 5. 有 `fnpack` 时：`certs/developer.key` 与 `certs/developer.crt` 都在就带签名构建（`fnpack build --key … --cert …`），缺证书则退回 `fnpack build --nosign`；没有 `fnpack` 时打成 tar.gz 归档
 
@@ -26,7 +26,7 @@ make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
 安装后的运行目录：
 
 ```
-/var/apps/Nacre/
+/var/apps/cn.losfer.ssh/
 ├── cmd/                 生命周期脚本
 │   ├── main             start | stop | status
 │   ├── install_init     建目录
@@ -38,14 +38,14 @@ make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
 │   ├── config_init      停止
 │   └── config_callback  写新端口/密码 + 启动
 ├── target/              程序文件（源包 app/ 的内容）
-│   ├── bin/nacre
+│   ├── bin/ls-ssh
 │   └── ui/{config,images}
-├── etc/nacre.conf       PORT=8420
+├── etc/ls-ssh.conf       PORT=8420
 ├── var/
-│   ├── data/            nacre.json / secret.key / bg/
+│   ├── data/            ls-ssh.json / secret.key / bg/
 │   ├── .provision       一次性密码，启动后删除
-│   ├── nacre.pid
-│   └── nacre.log
+│   ├── ls-ssh.pid
+│   └── ls-ssh.log
 ├── manifest
 ├── ICON.PNG / ICON_256.PNG
 └── wizard/{install,config,uninstall}
@@ -54,14 +54,14 @@ make fpk-arm    # arm64 → dist/nacre_<version>_arm.fpk
 ## 3. manifest 关键字段
 
 ```ini
-appname=Nacre
+appname=cn.losfer.ssh
 version=@@VERSION@@         ; 构建时取自仓库根目录 VERSION 文件
-display_name=Nacre
+display_name=SSH终端助手
 source=thirdparty
 platform=x86                 ; 按架构生成
 os_min_version=1.2.1200      ; service_port 支持 ${wizard_port} 的下限
 desktop_uidir=ui
-desktop_applaunchname=Nacre.Application
+desktop_applaunchname=cn.losfer.ssh.Application
 ctl_stop=true
 checkport=true
 service_port=${wizard_port}
@@ -74,8 +74,8 @@ service_port=${wizard_port}
 ```json
 {
   ".url": {
-    "Nacre.Application": {
-      "title": "Nacre",
+    "cn.losfer.ssh.Application": {
+      "title": "SSH终端助手",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "http",
@@ -88,7 +88,7 @@ service_port=${wizard_port}
 }
 ```
 
-`allUsers=false` + `control.accessPerm=readonly` 表示只对管理员显示。Nacre 自己是单密码模型，不建议开放给普通用户。
+`allUsers=false` + `control.accessPerm=readonly` 表示只对管理员显示。LS SSH 自己是单密码模型，不建议开放给普通用户。
 
 ## 4. 向导
 
@@ -102,11 +102,11 @@ service_port=${wizard_port}
 向导值会变成**同名环境变量**，`install_callback` 里直接读取：
 
 ```bash
-printf 'PORT=%s\n' "$wizard_port" > "$TRIM_PKGETC/nacre.conf"
+printf 'PORT=%s\n' "$wizard_port" > "$TRIM_PKGETC/ls-ssh.conf"
 printf '%s' "$wizard_password" > "$TRIM_PKGVAR/.provision"   # 0600
 ```
 
-程序启动时读取 `NACRE_PASSWORD_FILE`，bcrypt 哈希后立刻删除明文文件。
+程序启动时读取 `LS_SSH_PASSWORD_FILE`，bcrypt 哈希后立刻删除明文文件。
 
 ### 配置（wizard/config）
 
@@ -121,7 +121,7 @@ printf '%s' "$wizard_password" > "$TRIM_PKGVAR/.provision"   # 0600
 | `wizard_keep_data` | radio | `keep`（默认） / `purge` |
 
 - `keep`：保留 `var/data`，重装后服务器列表与设置都在
-- `purge`：`uninstall_init` 删除 `var/data`、日志与 `etc/nacre.conf`，`uninstall_callback` 再删整个 `var`
+- `purge`：`uninstall_init` 删除 `var/data`、日志与 `etc/ls-ssh.conf`，`uninstall_callback` 再删整个 `var`
 
 ## 5. 签名与发布
 
@@ -135,7 +135,7 @@ chmod 600 certs/developer.key
 make fpk        # 输出 → signing with developer.crt / Packing successfully
 ```
 
-`fpk/build.sh` 检测到证书后会自动调用 `fnpack build --key … --cert …`，无需 `fnpack cert import`。产物在 `dist/nacre_<version>_<arch>.fpk`，包内 `META-INF/` 会多出 `signature.json`、`checksums.json`、`developer.crt`。
+`fpk/build.sh` 检测到证书后会自动调用 `fnpack build --key … --cert …`，无需 `fnpack cert import`。产物在 `dist/cn.losfer.ssh_<version>_<arch>.fpk`，包内 `META-INF/` 会多出 `signature.json`、`checksums.json`、`developer.crt`。
 
 首次申请证书时（key 自行保管，只上传 csr）：
 
@@ -151,8 +151,8 @@ openssl req -new -newkey rsa:2048 -nodes \
 
 | 现象 | 排查 |
 |---|---|
-| 应用中心装完打不开 | `cat /var/apps/Nacre/var/nacre.log` |
-| 改端口后无法访问 | 确认 `etc/nacre.conf` 与 `manifest service_port` 一致；`config_callback` 是否执行 |
+| 应用中心装完打不开 | `cat /var/apps/cn.losfer.ssh/var/ls-ssh.log` |
+| 改端口后无法访问 | 确认 `etc/ls-ssh.conf` 与 `manifest service_port` 一致；`config_callback` 是否执行 |
 | 启动失败：端口占用 | `ss -ltnp \| grep <端口>`，在应用中心改端口 |
 | 本地会话连不上 | 系统设置里开启 SSH；确认 22 端口可达 |
 | 卸载后数据还在 | 卸载时选了「保留数据」；重新卸载选「清除」或手动删 `var/` |

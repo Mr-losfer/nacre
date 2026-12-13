@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-APPNAME="Nacre"
+APPNAME="cn.losfer.ssh"
 PKG_VAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
 if [ "${wizard_keep_data:-keep}" = "purge" ]; then
   rm -rf "${PKG_VAR:?}" 2>/dev/null || true

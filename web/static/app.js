@@ -1,5 +1,5 @@
 /* ============================================================
-   Nacre — frontend (no build step, no framework)
+   LS SSH — frontend (no build step, no framework)
    ============================================================ */
 (() => {
   'use strict';
@@ -87,7 +87,7 @@
   };
 
   async function api(path, opts = {}) {
-    const headers = Object.assign({ 'X-Nacre': '1' }, opts.headers || {});
+    const headers = Object.assign({ 'X-LS-SSH': '1' }, opts.headers || {});
     let body = opts.body;
     if (body !== undefined && !(body instanceof FormData) && typeof body !== 'string' && !(body instanceof Blob)) {
       headers['Content-Type'] = 'application/json';
@@ -237,13 +237,22 @@
 
   /* ---------------- auth ---------------- */
 
+  function hideBoot() {
+    const b = $('#boot');
+    if (!b) return;
+    b.classList.add('hide');
+    // The breathing logo animates its own opacity and can keep painting on
+    // top of the card in some Chromium builds; drop the node once faded.
+    setTimeout(() => { b.hidden = true; }, 450);
+  }
+
   function showAuth(mode) {
     state.authMode = mode;
     const setup = mode === 'setup';
-    $('#boot').classList.add('hide');
+    hideBoot();
     $('#app').hidden = true;
     $('#auth').hidden = false;
-    $('#authTitle').textContent = 'Nacre';
+    $('#authTitle').textContent = 'LS SSH';
     $('#authEyebrow').textContent = setup ? 'FIRST RUN' : 'SELF-HOSTED';
     $('#authSub').textContent = setup ? '首次运行，设置一个访问密码。' : '输入访问密码继续。';
     $('#authLabel1').textContent = setup ? '设置密码' : '访问密码';
@@ -254,7 +263,7 @@
     $('#authError').textContent = '';
     $('#authSubmit').textContent = setup ? '创建并进入' : '进入工作台';
     const st = state.boot || {};
-    $('#authMode').textContent = `${st.mode || 'nacre'} · v${st.version || '1.0.0'}`;
+    $('#authMode').textContent = `${st.mode || 'ls-ssh'} · v${st.version || '1.0.0'}`;
     setTimeout(() => $('#authPass').focus(), 80);
   }
 
@@ -284,7 +293,7 @@
   /* ---------------- app entry ---------------- */
 
   async function enterApp() {
-    $('#boot').classList.add('hide');
+    hideBoot();
     $('#auth').hidden = true;
     $('#app').hidden = false;
     try {
@@ -810,7 +819,7 @@
 
     $('#homeView').hidden = true;
     $('#termView').hidden = false;
-    document.title = `${info.name} · Nacre`;
+    document.title = `${info.name} · LS SSH`;
     $('#tbName').textContent = info.name;
     $('#tbHost').textContent = `${info.user}@${info.host}:${info.port}`;
     $('#slUser').textContent = `${info.user}@${info.host}`;
@@ -845,7 +854,7 @@
     state.sessionClosed = false;
     $('#termView').hidden = true;
     $('#homeView').hidden = false;
-    document.title = 'Nacre · SSH 工作台';
+    document.title = 'LS SSH · SSH 工作台';
     $('#tbUptime').textContent = '';
     refreshSessions();
   }
@@ -1011,7 +1020,7 @@
     if (!host) return null;
     state.cm = window.CodeMirror.fromTextArea(host, {
       mode: 'text/plain',
-      theme: 'nacre',
+      theme: 'ls-ssh',
       lineNumbers: true,
       lineWrapping: false,
       indentUnit: 2,
@@ -1081,7 +1090,7 @@
     for (const f of fileList) fd.append('file', f, f.name);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/files/upload?session=${state.current.id}&path=${encodeURIComponent(dir)}`);
-    xhr.setRequestHeader('X-Nacre', '1');
+    xhr.setRequestHeader('X-LS-SSH', '1');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) toast(`上传中 ${Math.round((e.loaded / e.total) * 100)}%`, false, 0);
     };
@@ -2159,7 +2168,7 @@
     const c = state.current || {};
     const t = c.target || c;
     return [
-      '你是 Nacre 内置的服务器助手，通过 SSH 登录在一台 Linux 主机上。',
+      '你是 LS SSH 内置的服务器助手，通过 SSH 登录在一台 Linux 主机上。',
       `当前会话：${t.user || c.user || 'user'}@${t.host || c.host || 'host'}。`,
       '回答用简体中文，直接、简洁，不要客套。',
       '需要了解服务器状态时优先调用工具，而不是让用户自己跑命令。',
@@ -2171,7 +2180,7 @@
   async function aiStream(body, onDelta) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Nacre': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LS-SSH': '1' },
       body: JSON.stringify(body),
       credentials: 'same-origin',
       cache: 'no-store',
@@ -2563,7 +2572,7 @@
     try {
       const st = await api('/api/state');
       state.boot = st;
-      $('#homeVersion').textContent = `Nacre ${st.version}`;
+      $('#homeVersion').textContent = `LS SSH ${st.version}`;
       $('#homeHost').textContent = `${st.hostname} · ${st.mode}`;
       $('#railHost').textContent = `${st.hostname} · ${st.mode}`;
       $('#aboutVersion').textContent = st.version;
@@ -2573,7 +2582,7 @@
       else showAuth('login');
       setTimeout(() => $('#boot').classList.add('hide'), 120);
     } catch (e) {
-      $('#boot').innerHTML = `<div style="color:var(--text-3);font-size:12px;text-align:center;padding:24px">无法连接到 Nacre 服务<br><span class="mono" style="font-size:10px;opacity:.7">${esc(e.message)}</span></div>`;
+      $('#boot').innerHTML = `<div style="color:var(--text-3);font-size:12px;text-align:center;padding:24px">无法连接到 LS SSH 服务<br><span class="mono" style="font-size:10px;opacity:.7">${esc(e.message)}</span></div>`;
     }
   }
 
