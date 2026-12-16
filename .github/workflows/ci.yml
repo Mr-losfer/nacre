@@ -36,25 +36,40 @@ jobs:
             echo "version=dev" >> "$GITHUB_OUTPUT"
           fi
       - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-          tags: |
-            ghcr.io/${{ steps.meta.outputs.owner }}/ls-ssh:latest
-            ghcr.io/${{ steps.meta.outputs.owner }}/ls-ssh:${{ steps.meta.outputs.version }}
-            ghcr.io/${{ steps.meta.outputs.owner }}/nacre:latest
-            ghcr.io/${{ steps.meta.outputs.owner }}/nacre:${{ steps.meta.outputs.version }}
+      # Use the built-in docker driver instead of setup-buildx: it does not
+      # pull a buildkit container from Docker Hub (which rate-limits shared
+      # runner IPs). Each architecture is built separately - Go cross-compiles
+      # in the build stage - then the manifest list is stitched together.
+      - name: Build and push images
+        env:
+          OWNER: ${{ steps.meta.outputs.owner }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          set -euo pipefail
+          TAG="ghcr.io/${OWNER}/ls-ssh"
+          for arch in amd64 arm64; do
+            args=(--platform "linux/${arch}" --build-arg "VERSION=${VERSION}")
+            if [ "${PUSH}" = "true" ]; then
+              args+=(--push -t "${TAG}:${VERSION}-${arch}")
+            else
+              args+=(--load -t "${TAG}:${VERSION}-${arch}")
+            fi
+            echo "→ linux/${arch}"
+            docker buildx build "${args[@]}" .
+          done
+          if [ "${PUSH}" = "true" ]; then
+            docker buildx imagetools create \
+              -t "${TAG}:${VERSION}" -t "${TAG}:latest" \
+              -t "ghcr.io/${OWNER}/nacre:${VERSION}" -t "ghcr.io/${OWNER}/nacre:latest" \
+              "${TAG}:${VERSION}-amd64" "${TAG}:${VERSION}-arm64"
+          fi
 
   # Plain binaries + checksums so the in-app updater can fetch and verify,
   # plus the signed fnOS package.
