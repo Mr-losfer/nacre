@@ -145,6 +145,30 @@
     return ok;
   }
 
+  function clipboardCanRead() {
+    return !!(window.isSecureContext && navigator.clipboard && navigator.clipboard.readText);
+  }
+
+  function pasteIntoTerm(text) {
+    if (!text) return;
+    if (state.term && typeof state.term.paste === 'function') state.term.paste(text);
+    else sendInput(text);
+  }
+
+  const LS_RAIL = 'ls-ssh.rail';
+  const LS_PANEL = 'ls-ssh.panel';
+
+  function stGet(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      return v === null ? fallback : v;
+    } catch { return fallback; }
+  }
+
+  function stSet(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* private mode */ }
+  }
+
   /* ---------------- modal layer ---------------- */
 
   const modalStack = [];
@@ -211,7 +235,7 @@
     const m = $('#ctxMenu');
     m.innerHTML = items.map((it, i) => it.sep
       ? '<div class="ctx-sep"></div>'
-      : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}"><svg><use href="#${it.icon}"/></svg><span>${esc(it.label)}</span></button>`).join('');
+      : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}"${it.disabled ? ' disabled' : ''}><svg><use href="#${it.icon}"/></svg><span>${esc(it.label)}</span></button>`).join('');
     m.hidden = false;
     const rect = m.getBoundingClientRect();
     m.style.left = `${Math.min(x, window.innerWidth - rect.width - 10)}px`;
@@ -309,6 +333,7 @@
       toast(e.message, true);
     }
     applySettings();
+    applyRailState();
     renderRail();
     renderHome();
     bindApp();
@@ -316,6 +341,57 @@
     loadAI().catch(() => {});
     loadUpdate().catch(() => {});
     startTick();
+  }
+
+  /* ---------------- rail / panel layout ---------------- */
+
+  function applyRailState() {
+    const collapsed = window.innerWidth > 820 && stGet(LS_RAIL, 'open') === 'closed';
+    $('#app').classList.toggle('rail-collapsed', collapsed);
+  }
+
+  function setRail(open) {
+    if (window.innerWidth <= 820) {
+      $('#rail').classList.toggle('open', open);
+      return;
+    }
+    stSet(LS_RAIL, open ? 'open' : 'closed');
+    $('#app').classList.toggle('rail-collapsed', !open);
+    setTimeout(fitNow, 60);
+    setTimeout(fitNow, 320);
+  }
+
+  function panelIsOpen() {
+    const p = $('#panel');
+    if (window.innerWidth <= 1024) return p.classList.contains('open');
+    return !p.classList.contains('hide');
+  }
+
+  function applyPanelState() {
+    const p = $('#panel');
+    const stored = stGet(LS_PANEL, null);
+    const open = stored === null ? window.innerWidth > 1024 : stored === '1';
+    if (window.innerWidth <= 1024) {
+      p.classList.remove('hide');
+      p.classList.toggle('open', open);
+    } else {
+      p.classList.remove('open');
+      p.classList.toggle('hide', !open);
+    }
+  }
+
+  function setPanel(open) {
+    stSet(LS_PANEL, open ? '1' : '0');
+    const p = $('#panel');
+    if (window.innerWidth <= 1024) {
+      p.classList.remove('hide');
+      p.classList.toggle('open', open);
+    } else {
+      p.classList.remove('open');
+      p.classList.toggle('hide', !open);
+    }
+    setTimeout(fitNow, 60);
+    setTimeout(fitNow, 320);
   }
 
   /* ---------------- rail ---------------- */
@@ -587,18 +663,33 @@
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown') return true;
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
-        if (term.hasSelection()) { copySelection(); return false; }
+      const key = (e.key || '').toLowerCase();
+      if (mod && e.shiftKey && key === 'c') {
+        if (term.hasSelection()) {
+          e.preventDefault();
+          copySelection();
+        }
         return false;
       }
-      if (mod && e.shiftKey && e.key.toLowerCase() === 'v') return true;
+      // Ctrl+V / Cmd+V: return false so xterm does not turn it into ^V.
+      // The browser's native paste event is caught at document level below.
+      if (mod && key === 'v') return false;
+      // Ctrl+C copies when a selection exists, otherwise falls through as ^C.
+      if (mod && !e.shiftKey && !e.altKey && key === 'c') {
+        if (term.hasSelection()) {
+          e.preventDefault();
+          copySelection();
+          return false;
+        }
+        return true;
+      }
       if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) return true;
       return true;
     });
 
     term.onSelectionChange(() => {
       if (state.settings && state.settings.copyOnSelect && term.hasSelection()) {
-        copySelection();
+        copySelection(true);
       }
     });
 
@@ -612,7 +703,7 @@
       e.preventDefault();
       const hasSel = term.hasSelection();
       const items = [
-        { label: '复制', icon: 'i-copy', onClick: () => copySelection() },
+        { label: '复制', icon: 'i-copy', disabled: !hasSel, onClick: () => copySelection() },
         { label: '粘贴', icon: 'i-upload', onClick: pasteToTerm },
       ];
       if (hasSel) {
@@ -669,15 +760,19 @@
     state.ws.send(new TextEncoder().encode(text));
   }
 
-  async function copySelection() {
+  async function copySelection(silent = false) {
     if (!state.term) return;
     const sel = state.term.getSelection();
-    if (!sel) return toast('没有选中内容', true);
+    if (!sel) {
+      if (!silent) toast('没有选中内容', true);
+      return;
+    }
     const ok = await copyText(sel);
-    toast(ok ? '已复制选中内容' : '复制失败', !ok);
+    if (!silent) toast(ok ? '已复制选中内容' : '复制失败', !ok);
+    if (state.term) state.term.focus();
   }
 
-  async function copyAll() {
+  function copyAll() {
     if (!state.term) return;
     const buf = state.term.buffer.active;
     const lines = [];
@@ -686,19 +781,35 @@
       if (line) lines.push(line.translateToString(true));
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    const ok = await copyText(lines.join('\n'));
-    toast(ok ? '已复制终端全部内容' : '复制失败', !ok);
+    copyText(lines.join('\n')).then((ok) => toast(ok ? '已复制终端全部内容' : '复制失败', !ok));
+  }
+
+  function openPasteModal() {
+    const area = $('#pasteArea');
+    if (area) area.value = '';
+    openModal('pasteModal');
+    setTimeout(() => { if (area) area.focus(); }, 80);
+  }
+
+  function sendPasteModal() {
+    const area = $('#pasteArea');
+    const text = area ? area.value : '';
+    closeModal('pasteModal');
+    if (!text) { toast('没有内容可发送', true); return; }
+    pasteIntoTerm(text);
+    if (state.term) state.term.focus();
   }
 
   async function pasteToTerm() {
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
+    if (clipboardCanRead()) {
+      try {
         const t = await navigator.clipboard.readText();
-        if (t) sendInput(t);
+        if (t) { pasteIntoTerm(t); return; }
+        toast('剪贴板是空的');
         return;
-      }
-    } catch { /* ignore */ }
-    toast('请使用 Ctrl+V / ⌘V 粘贴');
+      } catch { /* permission denied → use the paste box */ }
+    }
+    openPasteModal();
   }
 
   function connectWS(id) {
@@ -836,13 +947,13 @@
     requestAnimationFrame(() => {
       fitNow();
       setTimeout(fitNow, 120);
+      if (state.term) state.term.focus();
     });
 
     connectWS(info.id);
     loadFiles('');
 
-    if (window.innerWidth <= 1024) $('#panel').classList.remove('open');
-    else if (state.settings) $('#panel').classList.toggle('hide', !state.settings.panelOpen);
+    applyPanelState();
     renderRail();
     await refreshSessions();
     renderRail();
@@ -920,8 +1031,11 @@
     indexTree();
   }
 
+  const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|icns|pdf|zip|gz|tgz|bz2|xz|7z|rar|tar|exe|dll|so|dylib|bin|dat|db|sqlite|mp3|mp4|m4a|mov|avi|mkv|wav|ogg|woff2?|ttf|otf|eot|class|jar|wasm)$/i;
+
   function fileRow(e, depth) {
     const open = !!e.open;
+    const canEdit = !e.dir && !BIN_EXT.test(e.name);
     const twist = e.dir
       ? `<span class="file-twist ${open ? 'open' : ''}" data-twist="1"><svg><use href="#i-chevron"/></svg></span>`
       : '<span class="file-twist empty"></span>';
@@ -932,6 +1046,7 @@
       <span class="file-name" title="${esc(e.name)}">${esc(e.name)}</span>
       ${e.dir ? '' : `<span class="file-size">${fmtBytes(e.size)}</span>`}
       <span class="file-actions">
+        ${canEdit ? '<button data-act="edit" title="在线编辑"><svg><use href="#i-code"/></svg></button>' : ''}
         ${e.dir ? '' : '<button data-act="download" title="下载"><svg><use href="#i-download"/></svg></button>'}
         <button data-act="rename" title="重命名"><svg><use href="#i-edit"/></svg></button>
         <button data-act="delete" class="del" title="删除"><svg><use href="#i-trash"/></svg></button>
@@ -959,6 +1074,10 @@
   }
 
   async function handleFileAction(act, node) {
+    if (act === 'edit') {
+      openEditor(node);
+      return;
+    }
     if (act === 'download') {
       window.location.href = `/api/files/download?session=${state.current.id}&path=${encodeURIComponent(node.path)}`;
       return;
@@ -1077,6 +1196,7 @@
       });
       closeModal('editorModal');
       toast('已保存');
+      if (state.current) loadFiles(state.files.rootPath).catch(() => {});
     } catch (e) {
       toast(e.message, true);
     } finally {
@@ -1318,6 +1438,7 @@
     $('#fontVal').textContent = s.fontSize || 13;
     $('#rendererSel').value = s.renderer || 'auto';
     $('#cursorSel').value = s.cursorStyle || 'bar';
+    $('#copyOnSelect').checked = !!s.copyOnSelect;
     $('#keepaliveSel').value = String(s.keepaliveSec || 30);
     $('#scrollbackSel').value = String(s.scrollback || 5000);
 
@@ -1394,20 +1515,8 @@
       location.reload();
     });
     $('#backBtn').addEventListener('click', goHome);
-    $('#panelBtn').addEventListener('click', () => {
-      if (window.innerWidth <= 1024) {
-        $('#panel').classList.toggle('open');
-      } else {
-        const hidden = $('#panel').classList.toggle('hide');
-        patchSettings({ panelOpen: !hidden }, true);
-        setTimeout(fitNow, 60);
-        setTimeout(fitNow, 320);
-      }
-    });
-    $('#panelClose').addEventListener('click', () => {
-      if (window.innerWidth <= 1024) $('#panel').classList.remove('open');
-      else { $('#panel').classList.add('hide'); patchSettings({ panelOpen: false }, true); setTimeout(fitNow, 60); setTimeout(fitNow, 320); }
-    });
+    $('#panelBtn').addEventListener('click', () => setPanel(!panelIsOpen()));
+    $('#panelClose').addEventListener('click', () => setPanel(false));
     $('#copyBtn').addEventListener('click', () => {
       const sel = state.term && state.term.getSelection();
       if (sel) copySelection(); else copyAll();
@@ -1565,6 +1674,7 @@
       patchSettings({ fontSize: next });
     }));
     $('#cursorSel').addEventListener('change', (e) => patchSettings({ cursorStyle: e.target.value }));
+    $('#copyOnSelect').addEventListener('change', (e) => patchSettings({ copyOnSelect: e.target.checked }, true));
     $('#rendererSel').addEventListener('change', (e) => {
       patchSettings({ renderer: e.target.value }, true);
       toast('渲染方式会在下次打开会话时生效');
@@ -1680,10 +1790,16 @@
       if (state.term) state.term.focus();
     });
 
-    // rail mobile
-    const openRail = () => { $('#rail').classList.add('open'); };
+    // rail (mobile drawer / desktop collapse)
+    const openRail = () => {
+      if (window.innerWidth <= 820) { $('#rail').classList.add('open'); return; }
+      setRail(true);
+    };
     $$('[data-rail-toggle]').forEach((b) => b.addEventListener('click', openRail));
-    $('#railClose').addEventListener('click', () => $('#rail').classList.remove('open'));
+    $('#railClose').addEventListener('click', () => {
+      if (window.innerWidth <= 820) $('#rail').classList.remove('open');
+      else setRail(false);
+    });
     $('#stage').addEventListener('click', (e) => {
       if (window.innerWidth > 820 || !$('#rail').classList.contains('open')) return;
       // The toggle lives inside #stage, so without this the same click that
@@ -1691,6 +1807,35 @@
       if (e.target.closest('#rail') || e.target.closest('[data-rail-toggle]')) return;
       $('#rail').classList.remove('open');
     });
+
+    // editor / paste box
+    $('#pasteSend').addEventListener('click', sendPasteModal);
+    $('#pasteArea').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendPasteModal();
+      }
+    });
+
+    // Clipboard paste anywhere in the terminal view (Ctrl+V, Shift+Insert,
+    // browser menu). xterm's hidden textarea is the only editable target, so
+    // the native paste event still fires on plain HTTP where the async
+    // clipboard API is unavailable.
+    document.addEventListener('paste', (e) => {
+      if (!state.current || $('#termView').hidden || modalStack.length) return;
+      const t = e.target;
+      if (t && t !== document.body) {
+        if (t.closest && t.closest('#aiDrawer')) return;
+        if (/^(INPUT|SELECT)$/.test(t.tagName)) return;
+        if (t.tagName === 'TEXTAREA' && !t.classList.contains('xterm-helper-textarea')) return;
+        if (t.isContentEditable) return;
+      }
+      const text = e.clipboardData && e.clipboardData.getData('text/plain');
+      if (!text) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pasteIntoTerm(text);
+    }, true);
 
     // global
     $('#scrim').addEventListener('click', () => closeAllModals());
@@ -1711,7 +1856,10 @@
         openConnModal(null);
       }
     });
-    window.addEventListener('resize', () => { fitDebounced(); });
+    window.addEventListener('resize', () => {
+      fitDebounced();
+      applyRailState();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && state.current && !state.sessionClosed && (!state.ws || state.ws.readyState > 1)) {
         connectWS(state.current.id);

@@ -426,7 +426,7 @@ input:focus, textarea:focus, .select:focus {
   margin-left: 1px;
   margin-top: 2px;
 }
-.rail-close { display: none; margin-left: auto; }
+.rail-close { display: grid; margin-left: auto; }
 
 .new-session {
   display: flex;
@@ -984,7 +984,7 @@ input:focus, textarea:focus, .select:focus {
 }
 .ptab:hover { color: var(--text-2); }
 .ptab.active { background: var(--surface-2); color: var(--text); }
-.panel-close { display: none; margin-left: auto; }
+.panel-close { display: grid; margin-left: auto; }
 .panel-pane {
   flex: 1;
   min-height: 0;
@@ -1995,4 +1995,24 @@ input[type="range"]::-moz-range-thumb {
   .ub-actions { justify-content: flex-end; }
   .ai-drawer { width: 100%; }
   .editor-card { height: 92vh; }
+}
+
+/* ---------- desktop collapsible rail ---------- */
+@media (min-width: 821px) {
+  .shell.rail-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .shell.rail-collapsed .rail { display: none; }
+  .shell.rail-collapsed .rail-toggle { display: grid; }
+  .shell.rail-collapsed .mobile-top { display: flex; margin-bottom: 12px; }
+  .shell.rail-collapsed .mobile-top > :not([data-rail-toggle]) { display: none; }
+}
+
+.ctx button[disabled] { opacity: .38; pointer-events: none; }
+.paste-area {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
 }

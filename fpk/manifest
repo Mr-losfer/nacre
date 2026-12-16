@@ -19,4 +19,4 @@ ctl_stop=true
 checkport=true
 service_port=${wizard_port}
 
-changelog=1.2.0：更名为 LS SSH，启用新图标；功能与 1.1.0 一致（在线编辑、命令库、AI 助手、一键更新、数据导入导出）。
+changelog=1.2.1：修复终端复制粘贴（选区 Ctrl+C 直接复制、Ctrl+V 粘贴、右键粘贴，HTTP 环境弹出粘贴框）；左右侧栏可收起并记住状态；文件面板新增文本编辑入口。
