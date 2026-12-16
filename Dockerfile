@@ -1,5 +1,9 @@
+# Registry prefix: CI points it at a Docker Hub mirror when docker.io is
+# rate-limiting shared runner IPs; local builds default to Docker Hub.
+ARG REG=docker.io/library
+
 # ---- build ----
-FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS build
+FROM --platform=$BUILDPLATFORM ${REG}/golang:1.22-alpine AS build
 ARG GOPROXY=https://proxy.golang.org,direct
 ENV GOPROXY=${GOPROXY}
 WORKDIR /src
@@ -11,7 +15,7 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-$(go env GOARCH)}" go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ls-ssh ./cmd/ls-ssh
 
 # ---- runtime ----
-FROM alpine:3.20
+FROM ${REG}/alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 -s /sbin/nologin lsssh && mkdir -p /data && chown 10001:10001 /data
 COPY --from=build /out/ls-ssh /usr/local/bin/ls-ssh
 USER 10001:10001

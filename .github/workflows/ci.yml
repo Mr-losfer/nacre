@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           TAG="ghcr.io/${OWNER}/ls-ssh"
           for arch in amd64 arm64; do
-            args=(--platform "linux/${arch}" --build-arg "VERSION=${VERSION}")
+            args=(--platform "linux/${arch}" --build-arg "VERSION=${VERSION}" --build-arg "REG=mirror.gcr.io/library")
             if [ "${PUSH}" = "true" ]; then
               args+=(--push -t "${TAG}:${VERSION}-${arch}")
             else
